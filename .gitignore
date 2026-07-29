@@ -1,0 +1,26 @@
+# Built daemon binary — built from source on the target (see docs). Never commit.
+/pitv-daemon
+/pitv-daemon-*
+pitv-daemon.exe
+
+# Go build/test artifacts
+*.test
+*.out
+
+# Python caches (helper scripts)
+__pycache__/
+*.pyc
+
+# Local runtime state / secrets — must never enter the repo
+*.pem
+devices.json
+config.json
+/var/
+daemon.log
+
+# Editor / OS cruft
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/

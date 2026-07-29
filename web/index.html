@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>PiTV Remote</title>
+<style>
+  /* ============================================================
+     PiTV Remote — "SLATE" phone remote, matched to the TV: slate
+     gradient, white press/active accent, system font. A real remote
+     app feel — tactile D-pad cluster, segmented mode toggle, big
+     trackpad surface. Restyle ONLY: every id, data-a attribute and
+     the whole control script are unchanged (WS ECDSA auth, one-in-
+     flight pump, setMode, input-profile handler, trackpad, pairing).
+     ============================================================ */
+  :root {
+    color-scheme: dark;
+    --bg0:#0a0c10; --bg1:#101419;
+    --panel:#141b24; --panel-2:#0e131a; --hair:#1d232c; --hair-2:#263140;
+    --ink:#f5f7fa; --ink-dim:#8b93a1; --ink-faint:#5a6472;
+    --press:#f5f7fa; --live:#5fe3c6; --off:#c0392b; --warn:#f0a35e;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; min-height:100%;
+    background:
+      radial-gradient(120% 60% at 50% -8%, rgba(255,255,255,.045), transparent 60%),
+      linear-gradient(180deg, var(--bg0), var(--bg1));
+    color:var(--ink); font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-tap-highlight-color:transparent; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:440px; margin:0 auto; padding:22px 20px 30px;
+    display:flex; flex-direction:column; gap:18px; min-height:100vh; }
+
+  header { display:flex; align-items:center; justify-content:space-between; }
+  h1 { font-size:19px; margin:0; font-weight:600; letter-spacing:.16em; text-transform:uppercase; }
+  h1 b { font-weight:600; }
+  .conn { display:flex; align-items:center; gap:9px; font-size:13px; color:var(--ink-faint); }
+  .dot { width:11px; height:11px; border-radius:50%; background:var(--off);
+    box-shadow:0 0 0 0 rgba(95,227,198,0); transition:background .25s, box-shadow .25s; }
+  .dot.on { background:var(--live); box-shadow:0 0 14px 1px rgba(95,227,198,.55); }
+
+  .card { background:var(--panel); border:1px solid var(--hair); border-radius:16px;
+    padding:14px 16px; font-size:14px; color:var(--ink-dim); }
+  .card b { color:var(--ink); }
+  .hidden { display:none; }
+  .warn { color:var(--warn); }
+
+  /* pairing */
+  #pairCard .row { display:flex; gap:10px; margin-top:12px; }
+  #pairCard input { flex:1; padding:14px; font-size:16px; background:var(--panel-2);
+    border:1px solid var(--hair-2); border-radius:12px; color:var(--ink); outline:none; }
+  #pairBtn { padding:14px 20px; font-weight:600; }
+
+  /* segmented mode toggle */
+  .seg { display:flex; gap:6px; padding:5px; background:var(--panel-2);
+    border:1px solid var(--hair); border-radius:16px; }
+  .segbtn { flex:1; padding:13px 0; font-size:15px; font-weight:600; border-radius:12px;
+    background:transparent; border:none; color:var(--ink-dim); cursor:pointer;
+    transition:background .15s, color .15s; }
+  .segbtn.on { background:var(--press); color:var(--bg0); }
+
+  /* generic buttons */
+  button { font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--hair-2);
+    border-radius:14px; cursor:pointer; user-select:none; touch-action:manipulation; font-weight:600; }
+  button:active { background:var(--press); color:var(--bg0); border-color:var(--press); }
+
+  /* ---- D-pad cluster: a plus inside a rounded pad ---- */
+  .dpad { width:min(80vw,318px); aspect-ratio:1; margin:2px auto 0;
+    display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr);
+    gap:10px; padding:14px; background:var(--panel-2);
+    border:1px solid var(--hair); border-radius:34px; }
+  .dpad .pbtn { display:flex; align-items:center; justify-content:center;
+    font-size:30px; background:var(--panel); border:1px solid var(--hair-2);
+    color:var(--ink); border-radius:16px; transition:transform .09s, background .09s; }
+  .dpad .pbtn:active { background:var(--press); color:var(--bg0); transform:scale(.94); }
+  .dpad .up    { grid-column:2; grid-row:1; border-radius:18px 18px 12px 12px; }
+  .dpad .left  { grid-column:1; grid-row:2; border-radius:18px 12px 12px 18px; }
+  .dpad .ok    { grid-column:2; grid-row:2; border-radius:50%; font-size:19px; font-weight:700;
+    letter-spacing:.04em; background:#1c2531; border-color:var(--hair-2); }
+  .dpad .right { grid-column:3; grid-row:2; border-radius:12px 18px 18px 12px; }
+  .dpad .down  { grid-column:2; grid-row:3; border-radius:12px 12px 18px 18px; }
+
+  /* HOME / BACK */
+  .navrow { display:flex; gap:12px; }
+  .navrow button { flex:1; padding:16px 0; font-size:16px; display:flex; align-items:center;
+    justify-content:center; gap:8px; }
+
+  /* trackpad */
+  .trackpad { height:300px; background:var(--panel-2);
+    border:2px dashed var(--hair-2); border-radius:20px; display:flex;
+    align-items:center; justify-content:center; text-align:center;
+    touch-action:none; user-select:none; -webkit-user-select:none;
+    transition:border-color .15s, background .15s; }
+  .trackpad.active { border-color:var(--press); border-style:solid; background:var(--panel); }
+  .padhint { color:var(--ink-faint); font-size:14px; padding:0 30px; pointer-events:none; }
+
+  /* text entry */
+  .textrow { display:flex; gap:10px; }
+  .textrow input { flex:1; padding:15px; font-size:16px; background:var(--panel-2);
+    border:1px solid var(--hair-2); border-radius:14px; color:var(--ink); outline:none; }
+  .textrow input:focus { border-color:var(--hair-2); box-shadow:0 0 0 3px rgba(245,247,250,.14); }
+  #send { padding:15px 20px; }
+
+  .foot { font-size:13px; color:var(--ink-dim); }
+  .foot a { color:var(--warn); text-decoration:none; }
+  .adddev { width:100%; margin-top:12px; padding:14px 0; font-size:15px;
+    background:var(--panel-2); border:1px solid var(--hair-2); color:var(--ink-dim);
+    border-radius:14px; }
+  .adddev:active { background:var(--press); color:var(--bg0); border-color:var(--press); }
+
+  .ctx { color:var(--ink-faint); font-size:12px; text-align:center; word-break:break-all;
+    margin-top:auto; padding-top:6px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1><b>Pi</b>TV Remote</h1>
+      <div class="conn"><span id="connLabel"></span><span class="dot" id="dot" title="connection"></span></div>
+    </header>
+
+    <div id="pairCard" class="card hidden">
+      <div id="pairMsg">Pairing…</div>
+      <div class="row">
+        <input id="devName" placeholder="Name this phone">
+        <button id="pairBtn">Pair</button>
+      </div>
+    </div>
+
+    <div id="remote" class="hidden">
+      <!-- kept for the daemon's state pushes; not shown as product chrome -->
+      <div class="card state hidden">focus: <b id="focus">—</b> &nbsp; value: <span id="value">—</span></div>
+
+      <div class="seg">
+        <button id="modeDpad" class="segbtn on">D-pad</button>
+        <button id="modePad" class="segbtn">Trackpad</button>
+      </div>
+
+      <div id="dpadPanel">
+        <div class="dpad">
+          <button class="pbtn up"    data-a="UP">▲</button>
+          <button class="pbtn left"  data-a="LEFT">◀</button>
+          <button class="pbtn ok"    data-a="SELECT">OK</button>
+          <button class="pbtn right" data-a="RIGHT">▶</button>
+          <button class="pbtn down"  data-a="DOWN">▼</button>
+        </div>
+        <div class="navrow" style="margin-top:16px">
+          <button data-a="HOME">⌂ Home</button>
+          <button data-a="BACK">◄ Back</button>
+        </div>
+      </div>
+
+      <div id="padPanel" class="hidden">
+        <div id="trackpad" class="trackpad">
+          <span class="padhint">Drag to move the cursor · tap to click · two-finger drag to scroll</span>
+        </div>
+        <div class="navrow" style="margin-top:14px">
+          <button data-a="HOME">⌂ Home</button>
+          <button data-a="BACK">◄ Back</button>
+        </div>
+      </div>
+
+      <div class="textrow" style="margin-top:16px">
+        <input id="text" placeholder="type to forward to focused field…">
+        <button id="send">Send</button>
+      </div>
+
+      <div class="foot" style="margin-top:14px">
+        Paired as <b id="whoami">—</b>. <a href="#" id="forget">Forget this device</a>
+      </div>
+      <button data-a="PAIR" id="adddev" class="adddev">＋ Add another device</button>
+    </div>
+
+    <div class="ctx" id="ctx"></div>
+  </div>
+
+<script>
+"use strict";
+// ---------- helpers ----------
+const enc = (s) => new TextEncoder().encode(s);
+function b64u(buf) {
+  const b = new Uint8Array(buf); let s = '';
+  for (const x of b) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function fromB64u(str) {
+  str = str.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(str); const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+const $ = (id) => document.getElementById(id);
+
+// WebCrypto requires a secure context (HTTPS or localhost). Fail loudly if the
+// page was opened over plain http://<lan-ip> — the honest transport reality.
+if (!(window.crypto && window.crypto.subtle)) {
+  $('ctx').innerHTML = '<span class="warn">This page needs HTTPS. Open the https:// URL (accept the one-time certificate warning). WebCrypto is unavailable over plain http to a LAN address.</span>';
+}
+
+// ---------- tiny IndexedDB (one credential record) ----------
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('pitv', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('cred');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function credGet() {
+  const db = await idb();
+  return new Promise((res) => {
+    const t = db.transaction('cred').objectStore('cred').get('me');
+    t.onsuccess = () => res(t.result || null); t.onerror = () => res(null);
+  });
+}
+async function credPut(rec) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const t = db.transaction('cred', 'readwrite').objectStore('cred').put(rec, 'me');
+    t.onsuccess = () => res(); t.onerror = () => rej(t.error);
+  });
+}
+async function credDel() {
+  const db = await idb();
+  return new Promise((res) => { db.transaction('cred', 'readwrite').objectStore('cred').delete('me').onsuccess = () => res(); });
+}
+
+// ---------- crypto ----------
+async function genKey() {
+  // Private key non-extractable; public key is always exportable (spec).
+  return crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+}
+async function exportPub(pub) { return b64u(await crypto.subtle.exportKey('raw', pub)); }
+async function signECDSA(priv, msg) {
+  return b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, priv, enc(msg)));
+}
+async function hmacProof(secretBytes, msg) {
+  const k = await crypto.subtle.importKey('raw', secretBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64u(await crypto.subtle.sign('HMAC', k, enc(msg)));
+}
+
+// ---------- enrollment (uses the QR token) ----------
+async function enroll(enrollId, enrollSecret, name) {
+  const kp = await genKey();
+  const pub = await exportPub(kp.publicKey);
+  const ch = await (await fetch('/api/enroll/challenge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enrollId }) })).json();
+  if (!ch.nonce) throw new Error(ch.error || 'pairing expired');
+  const proof = await hmacProof(fromB64u(enrollSecret), `enroll|${ch.nonce}|${pub}|${name}`);
+  const res = await fetch('/api/enroll', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ enrollId, nonce: ch.nonce, deviceName: name, publicKey: pub, proof }) });
+  const j = await res.json();
+  if (!res.ok) throw new Error(j.error || 'enroll failed');
+  await credPut({ deviceId: j.deviceId, priv: kp.privateKey, name });
+  return { deviceId: j.deviceId, priv: kp.privateKey, name };
+}
+
+// ---------- control connection ----------
+let ws = null, sid = null, seq = 0, cred = null, backoff = 500;
+function wsURL() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'; }
+
+function connect() {
+  ws = new WebSocket(wsURL());
+  ws.onopen = () => { backoff = 500; };
+  ws.onclose = () => { $('dot').classList.remove('on'); setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 5000); };
+  ws.onmessage = async (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'ping') { send({ type: 'pong' }); return; }
+    if (m.type === 'challenge') {
+      sid = m.sid; seq = 0;
+      const sig = await signECDSA(cred.priv, `auth|${m.sid}|${m.challenge}`);
+      send({ type: 'auth', device: cred.deviceId, sig });
+      return;
+    }
+    if (m.type === 'authok') { $('dot').classList.add('on'); $('whoami').textContent = m.name || cred.name; return; }
+    if (m.type === 'state') { $('focus').textContent = m.focus || '—'; $('value').textContent = m.value || '—'; return; }
+    // The daemon pushes the active app's preferred input profile on launch/home
+    // so the remote auto-switches: D-pad for TV-native apps, trackpad for the
+    // mouse-driven DRM apps (Netflix/Prime). The manual toggle still overrides.
+    if (m.type === 'input') { setMode(m.value === 'trackpad'); return; }
+    if (m.type === 'error') { if (m.code === 'auth_failed') $('ctx').innerHTML = '<span class="warn">Auth rejected — device may have been revoked. Re-pair.</span>'; return; }
+  };
+}
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+// ---- one-in-flight command pump with coalescing + backpressure ----
+// Everything funnels through pump() so seq is assigned and signed in strict
+// order (a lower seq arriving after a higher one is rejected as a replay).
+// Only ONE command is signed/sent at a time; while it's in flight, trackpad
+// motion just accumulates and is flushed as a single delta on the next send.
+// If the socket is backed up (Pi can't keep up), bufferedAmount tells us to
+// hold — so the pointer can never build an ever-growing backlog ("slow motion").
+let sending = false;
+let accP = { x: 0, y: 0 }, accS = { x: 0, y: 0 };
+const dq = [];              // discrete, must-not-drop commands (click, keys, text)
+const MAXBUF = 2000;        // bytes; above this the socket is congested → hold
+
+function cmd(action, text = '') { dq.push({ action, text: text || '' }); pump(); }
+function pointerDelta(dx, dy) { accP.x += dx; accP.y += dy; pump(); }
+function scrollDelta(dx, dy) { accS.x += dx; accS.y += dy; pump(); }
+
+function pump() {
+  if (sending || !ws || ws.readyState !== 1 || !sid) return;
+  let action, text;
+  // Pointer/scroll before discrete: a tap after a drag must land where the
+  // cursor ended up, so pending motion is flushed before the click.
+  if (accP.x || accP.y) {
+    if (ws.bufferedAmount > MAXBUF) { setTimeout(pump, 16); return; }
+    action = 'POINTER'; text = Math.round(accP.x) + ',' + Math.round(accP.y); accP.x = accP.y = 0;
+  } else if (accS.x || accS.y) {
+    if (ws.bufferedAmount > MAXBUF) { setTimeout(pump, 16); return; }
+    action = 'SCROLL'; text = Math.round(accS.x) + ',' + Math.round(accS.y); accS.x = accS.y = 0;
+  } else if (dq.length) {
+    const c = dq.shift(); action = c.action; text = c.text;
+  } else { return; }
+
+  sending = true;
+  (async () => {
+    seq++;
+    const sig = await signECDSA(cred.priv, `cmd|${sid}|${seq}|${action}|${text}`);
+    send({ type: 'cmd', seq, action, text, sig });
+    sending = false;
+    pump(); // drain whatever accumulated while this was in flight
+  })().catch(() => { sending = false; });
+}
+
+// ---------- UI wiring ----------
+document.querySelectorAll('button[data-a]').forEach((b) =>
+  b.addEventListener('click', () => cmd(b.getAttribute('data-a'))));
+$('send').addEventListener('click', () => { const t = $('text'); if (t.value) { cmd('TEXT', t.value); t.value = ''; } });
+$('forget').addEventListener('click', async (e) => { e.preventDefault(); await credDel(); location.reload(); });
+// "Add another device" also sends cmd('PAIR') via its data-a; this just shows a
+// hint. The daemon opens a pairing window and puts the QR up on the TV.
+$('adddev').addEventListener('click', () => {
+  $('ctx').textContent = 'Showing a pairing code on the TV — scan it with the new phone.';
+  setTimeout(() => { $('ctx').textContent = location.origin; }, 6000);
+});
+
+// ---------- mode toggle: D-pad ⇄ Trackpad ----------
+function setMode(pad) {
+  $('padPanel').classList.toggle('hidden', !pad);
+  $('dpadPanel').classList.toggle('hidden', pad);
+  $('modePad').classList.toggle('on', pad);
+  $('modeDpad').classList.toggle('on', !pad);
+}
+$('modeDpad').addEventListener('click', () => setMode(false));
+$('modePad').addEventListener('click', () => setMode(true));
+
+// ---------- trackpad: relative move + tap-click + two-finger scroll ----------
+(function () {
+  const pad = $('trackpad');
+  const MOVE_GAIN = 1.8;    // pointer acceleration (phone px → screen px)
+  const SCROLL_GAIN = 4.0;  // wheel travel per finger px (1:1 feels sluggish on a TV)
+  const TAP_MS = 250, TAP_SLOP = 12;  // a tap = quick, single finger, ~still
+  let lastX = 0, lastY = 0, twoX = 0, twoY = 0;
+  let startT = 0, moveDist = 0, fingers = 0;
+
+  function mid(a, b) { return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; }
+
+  pad.addEventListener('touchstart', (e) => {
+    pad.classList.add('active');
+    fingers = e.touches.length;
+    lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+    if (fingers >= 2) { const m = mid(e.touches[0], e.touches[1]); twoX = m.x; twoY = m.y; }
+    startT = Date.now(); moveDist = 0;
+    e.preventDefault();
+  }, { passive: false });
+
+  pad.addEventListener('touchmove', (e) => {
+    if (e.touches.length >= 2) {
+      // two-finger drag → scroll (natural: content follows the fingers)
+      const m = mid(e.touches[0], e.touches[1]);
+      const sdx = m.x - twoX, sdy = m.y - twoY; twoX = m.x; twoY = m.y;
+      scrollDelta(-sdx * SCROLL_GAIN, -sdy * SCROLL_GAIN);
+      moveDist += Math.abs(sdx) + Math.abs(sdy);
+    } else {
+      const t = e.touches[0];
+      const dx = t.clientX - lastX, dy = t.clientY - lastY; lastX = t.clientX; lastY = t.clientY;
+      moveDist += Math.abs(dx) + Math.abs(dy);
+      pointerDelta(dx * MOVE_GAIN, dy * MOVE_GAIN);
+    }
+    e.preventDefault();
+  }, { passive: false });
+
+  pad.addEventListener('touchend', (e) => {
+    if (e.touches.length === 0) pad.classList.remove('active');
+    // tap = single finger, barely moved, quick → click at the current cursor
+    if (fingers === 1 && moveDist < TAP_SLOP && (Date.now() - startT) < TAP_MS) cmd('CLICK');
+    e.preventDefault();
+  }, { passive: false });
+})();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && (!ws || ws.readyState > 1)) connect(); });
+
+// ---------- boot ----------
+function parsePairToken() {
+  const m = location.hash.match(/pair=([^&]+)/);
+  if (!m) return null;
+  const dot = decodeURIComponent(m[1]).split('.');
+  return dot.length === 2 ? { enrollId: dot[0], enrollSecret: dot[1] } : null;
+}
+async function boot() {
+  $('ctx').textContent = location.origin;
+  cred = await credGet();
+  const tok = parsePairToken();
+  if (!cred && tok) {
+    $('pairCard').classList.remove('hidden');
+    $('pairMsg').textContent = 'New device — choose a name and pair.';
+    $('devName').value = 'My phone';
+    $('pairBtn').onclick = async () => {
+      $('pairBtn').disabled = true; $('pairMsg').textContent = 'Pairing…';
+      try {
+        cred = await enroll(tok.enrollId, tok.enrollSecret, $('devName').value || 'phone');
+        history.replaceState(null, '', location.pathname); // strip token from URL
+        $('pairCard').classList.add('hidden'); $('remote').classList.remove('hidden');
+        connect();
+      } catch (err) { $('pairMsg').innerHTML = '<span class="warn">Pairing failed: ' + err.message + '</span>'; $('pairBtn').disabled = false; }
+    };
+  } else if (cred) {
+    $('remote').classList.remove('hidden'); $('whoami').textContent = cred.name;
+    connect();
+  } else {
+    $('pairCard').classList.remove('hidden');
+    $('pairMsg').innerHTML = 'Not paired. Open the pairing QR on the TV to add this phone.';
+    $('devName').classList.add('hidden'); $('pairBtn').classList.add('hidden');
+  }
+}
+boot();
+</script>
+</body>
+</html>

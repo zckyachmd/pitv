@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PiTV</title>
+<style>
+  /* ============================================================
+     PiTV launcher — "SLATE" 10-foot TV design.
+     A quiet dark room where the FOCUSED app is the only thing in
+     colour: every app mark rests as a desaturated pewter medallion;
+     D-pad focus floods the mark to full brand colour, rings it in
+     white, and dims its neighbours. Focus is the loudest thing on
+     screen — readable from across the room.
+     Self-contained: system fonts, inline-SVG marks, no network.
+     ============================================================ */
+  :root {
+    color-scheme: dark;
+    --bg0:#0a0c10; --bg1:#101419;
+    --tile:#12171e; --hair:#1d232c;
+    --ink:#f5f7fa; --ink-dim:#8b93a1; --ink-faint:#5a6472;
+    --ring:#f5f7fa; --ok:#5fe3c6;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden;
+    background:
+      radial-gradient(120% 80% at 50% -10%, rgba(255,255,255,.05), transparent 60%),
+      linear-gradient(180deg, var(--bg0), var(--bg1));
+    color:var(--ink);
+    font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased; }
+
+  /* ---- top chrome: wordmark left, clock + wifi right --------- */
+  .topbar { display:flex; align-items:center; justify-content:space-between;
+    padding:44px 72px 0; }
+  .wordmark { font-size:26px; font-weight:600; letter-spacing:.22em;
+    text-transform:uppercase; color:var(--ink); }
+  .wordmark b { color:var(--ink); font-weight:600; }
+  .status { display:flex; align-items:center; gap:22px; color:var(--ink-dim); }
+  .status .wifi { width:30px; height:24px; display:block; }
+  .clock { font-weight:300; font-size:34px; letter-spacing:.01em;
+    font-variant-numeric:tabular-nums; color:var(--ink); }
+  .clock .ampm { font-size:16px; font-weight:500; margin-left:6px;
+    color:var(--ink-dim); letter-spacing:.06em; }
+
+  /* ---- the app shelf ---------------------------------------- */
+  .stage { height:calc(100% - 96px); display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:0; }
+  .grid { display:flex; gap:26px; align-items:flex-start; }
+
+  .tile { position:relative; width:244px; padding:30px 0 22px;
+    display:flex; flex-direction:column; align-items:center; gap:18px;
+    background:var(--tile); border:1px solid var(--hair); border-radius:22px;
+    cursor:pointer; user-select:none; outline:none;
+    transition:transform .18s cubic-bezier(.34,1.4,.5,1),
+               opacity .18s ease, background .18s ease, box-shadow .18s ease; }
+  .art { width:82px; height:82px; display:flex; align-items:center; justify-content:center; }
+  .art svg { width:82px; height:82px; display:block;
+    /* resting = pewter medallion. Both states are EXPLICIT filter lists
+       (never the `none` keyword) so the grayscale→colour interpolation is
+       well-defined and actually resolves. */
+    filter:grayscale(1) brightness(1.12) opacity(.62);
+    transition:filter .18s ease; }
+  .label { font-size:20px; font-weight:500; color:var(--ink-dim);
+    letter-spacing:.01em; transition:color .18s ease; }
+
+  /* dim every UN-focused tile once something is focused, so the one live
+     tile stands alone. :not(:focus) keeps this off the focused tile —
+     a plain `.grid:focus-within .tile` would out-specify `.tile:focus`
+     and mute the hero. */
+  .grid:focus-within .tile:not(:focus) { opacity:.42; }
+
+  /* THE HERO MOMENT: focused tile floods to colour + white ring */
+  .tile:focus {
+    opacity:1; transform:scale(1.16); background:var(--tint,#161c24);
+    outline:5px solid var(--ring); outline-offset:5px;
+    box-shadow:0 26px 60px rgba(0,0,0,.72); z-index:5; }
+  .tile:focus .art svg { filter:grayscale(0) brightness(1) opacity(1); }
+  .tile:focus .label { color:var(--ink); }
+
+  /* first-run: Settings tile badged until Jellyfin is configured */
+  .tile.needs-setup { outline:3px solid rgba(245,247,250,.5); outline-offset:5px; }
+  .tile[data-badge]::after { content:attr(data-badge); position:absolute;
+    top:-11px; right:16px; font-size:12px; font-weight:700; letter-spacing:.05em;
+    text-transform:uppercase; color:var(--bg0); background:var(--ink);
+    padding:4px 11px; border-radius:999px; }
+
+  /* one honest capability whisper under the shelf (replaces the old
+     dev subtitle) — updates to the focused app */
+  .caphint { height:26px; margin-top:52px; font-size:17px; letter-spacing:.02em;
+    color:var(--ink-faint); opacity:0; transition:opacity .2s ease; }
+  .caphint.show { opacity:1; }
+  .caphint b { color:var(--ink-dim); font-weight:600; }
+
+  /* ---- first-run / add-device pairing overlay --------------------------
+     Shown full-screen whenever the daemon reports pairing is open (no phone
+     paired yet, or a paired phone tapped "Add a device"). The QR is rendered
+     by the daemon (system qrencode) and rotates; we just display it. */
+  .onboard { position:fixed; inset:0; z-index:100;
+    background:
+      radial-gradient(120% 80% at 50% -10%, rgba(255,255,255,.06), transparent 60%),
+      linear-gradient(180deg, var(--bg0), var(--bg1));
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:28px; opacity:0; transition:opacity .3s ease; }
+  .onboard.show { opacity:1; }
+  .onboard[hidden] { display:none; }
+  .onboard h2 { margin:0; font-size:42px; font-weight:600; letter-spacing:.01em; }
+  .onboard .lead { margin:0; color:var(--ink-dim); font-size:21px; max-width:660px; text-align:center; }
+  .qrcard { background:#fff; border-radius:26px; padding:24px; line-height:0;
+    box-shadow:0 26px 64px rgba(0,0,0,.62); }
+  .qrcard img { width:300px; height:300px; display:block; image-rendering:pixelated; }
+  .qrcard .fallback { display:none; font:16px/1.5 system-ui; color:#0a0c10;
+    width:300px; word-break:break-all; }
+  .steps { display:flex; gap:38px; color:var(--ink-dim); font-size:18px; }
+  .steps b { display:inline-block; min-width:26px; height:26px; line-height:26px;
+    text-align:center; border-radius:50%; background:#1c2531; color:var(--ink);
+    font-weight:600; margin-right:8px; font-size:15px; }
+  .onboard .ostatus { height:28px; font-size:20px; color:var(--ink-faint); }
+  .onboard .ostatus.ok { color:var(--ok); font-weight:600; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="wordmark"><b>Pi</b>TV</div>
+    <div class="status">
+      <svg class="wifi" viewBox="0 0 30 24" fill="none" stroke="currentColor"
+           stroke-width="2.2" stroke-linecap="round">
+        <path d="M4 9.5a16 16 0 0 1 22 0" opacity=".55"/>
+        <path d="M8 13.5a10 10 0 0 1 14 0" opacity=".8"/>
+        <path d="M11.5 17.5a5 5 0 0 1 7 0"/>
+        <circle cx="15" cy="20.5" r="1.5" fill="currentColor" stroke="none"/>
+      </svg>
+      <div class="clock" id="clock">—</div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <!-- Every tile is a focusable role=button; the injected spatial-nav
+         script moves NATIVE focus between them and turns OK/Enter into a
+         click(), which the handler below routes to launch. A single row =
+         pure left/right nav, zero ambiguity. --tint = the deep brand-hue
+         wash the tile floods to on focus; the mark itself un-desaturates. -->
+    <div class="grid" id="grid">
+      <div class="tile" tabindex="0" role="button" id="app-jellyfin" data-app="jellyfin"
+           data-cap="Your media server &middot; <b>hardware playback</b>" style="--tint:#161226">
+        <div class="art">
+          <svg viewBox="0 0 64 64" aria-label="Jellyfin">
+            <defs><linearGradient id="jf" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0" stop-color="#AA5CC3"/><stop offset="1" stop-color="#00A4DC"/></linearGradient></defs>
+            <path fill="url(#jf)" d="M32 8c2.4 0 4.7 1.4 6 3.8l14.2 25.6c2.6 4.7-.8 10.6-6 10.6H17.8c-5.2 0-8.6-5.9-6-10.6L26 11.8C27.3 9.4 29.6 8 32 8z"/>
+            <path fill="url(#jf)" opacity=".55" d="M32 22c1.5 0 2.9.9 3.7 2.4l6.6 12c1.6 3-.5 6.6-3.7 6.6H25.4c-3.2 0-5.3-3.6-3.7-6.6l6.6-12C29.1 22.9 30.5 22 32 22z"/>
+          </svg>
+        </div>
+        <div class="label">Jellyfin</div>
+      </div>
+
+      <div class="tile" tabindex="0" role="button" id="app-youtube" data-app="youtube"
+           data-cap="Hardware playback &middot; <b>up to 1080p</b>" style="--tint:#1e0c0c">
+        <div class="art">
+          <svg viewBox="0 0 64 64" aria-label="YouTube">
+            <rect x="4" y="16" width="56" height="32" rx="9" fill="#FF0000"/>
+            <path fill="#fff" d="M27 25v14l12-7z"/>
+          </svg>
+        </div>
+        <div class="label">YouTube</div>
+      </div>
+
+      <div class="tile" tabindex="0" role="button" id="app-spotify" data-app="spotify"
+           data-cap="Music" style="--tint:#0c1f14">
+        <div class="art">
+          <svg viewBox="0 0 64 64" aria-label="Spotify">
+            <circle cx="32" cy="32" r="30" fill="#1DB954"/>
+            <g fill="none" stroke="#0b0f14" stroke-linecap="round">
+              <path d="M18 25c11-3 22-2 30 3" stroke-width="5"/>
+              <path d="M19 34c9-2.5 18-1.6 25 2.6" stroke-width="4.3"/>
+              <path d="M21 42.5c7-2 14-1.3 19 1.9" stroke-width="3.6"/>
+            </g>
+          </svg>
+        </div>
+        <div class="label">Spotify</div>
+      </div>
+
+      <div class="tile" tabindex="0" role="button" id="app-netflix" data-app="netflix"
+           data-cap="Best-effort &middot; <b>SD</b>" style="--tint:#1f0c0e">
+        <div class="art">
+          <svg viewBox="0 0 64 64" aria-label="Netflix">
+            <rect x="10" y="6" width="44" height="52" rx="6" fill="#0a0a0a"/>
+            <path fill="#B1060F" d="M20 10h8v44h-8z"/>
+            <path fill="#B1060F" d="M36 10h8v44h-8z"/>
+            <path fill="#E50914" d="M20 10h8l16 44h-8z"/>
+          </svg>
+        </div>
+        <div class="label">Netflix</div>
+      </div>
+
+      <div class="tile" tabindex="0" role="button" id="app-prime" data-app="prime"
+           data-cap="Best-effort &middot; <b>SD</b>" style="--tint:#0a1a24">
+        <div class="art">
+          <svg viewBox="0 0 64 64" aria-label="Prime Video">
+            <rect x="6" y="10" width="52" height="44" rx="9" fill="#0F79AF"/>
+            <rect x="6" y="10" width="52" height="44" rx="9" fill="none" stroke="#00A8E1" stroke-width="2"/>
+            <path fill="#fff" d="M26 24v16l14-8z"/>
+            <path fill="#00A8E1" d="M16 46c9 4 23 4 32 0 .8-.3 1.4.6.7 1.2-4.4 3.9-11 5.6-16.7 5.6S20 51.1 15.6 47.2c-.7-.6-.1-1.5.4-1.2z"/>
+          </svg>
+        </div>
+        <div class="label">Prime</div>
+      </div>
+
+      <div class="tile" tabindex="0" role="button" id="app-settings" data-url="/settings.html"
+           data-cap="Configure PiTV" style="--tint:#161c24">
+        <div class="art">
+          <svg viewBox="0 0 64 64" aria-label="Settings">
+            <path fill="#9fb0c3" fill-rule="evenodd" d="M28 4h8l1.4 6.9a22 22 0 0 1 5.3 3.1l6.6-2.4 4 6.9-5.2 4.7a22 22 0 0 1 0 6.2l5.2 4.7-4 6.9-6.6-2.4a22 22 0 0 1-5.3 3.1L36 60h-8l-1.4-6.9a22 22 0 0 1-5.3-3.1l-6.6 2.4-4-6.9 5.2-4.7a22 22 0 0 1 0-6.2l-5.2-4.7 4-6.9 6.6 2.4a22 22 0 0 1 5.3-3.1zM32 22a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/>
+          </svg>
+        </div>
+        <div class="label">Settings</div>
+      </div>
+    </div>
+
+    <div class="caphint" id="caphint">&nbsp;</div>
+  </div>
+
+  <!-- Pairing overlay: appears when the daemon reports pairing is open. -->
+  <div class="onboard" id="onboard" hidden>
+    <h2>Pair your phone</h2>
+    <p class="lead">Scan this code with your phone's camera to use it as the remote.</p>
+    <div class="qrcard">
+      <img id="qrImg" alt="Pairing QR code">
+      <div class="fallback" id="qrFallback"></div>
+    </div>
+    <div class="steps">
+      <span><b>1</b>Scan with your camera</span>
+      <span><b>2</b>Accept the certificate once</span>
+      <span><b>3</b>You're connected</span>
+    </div>
+    <div class="ostatus" id="onboardStatus">Waiting for your phone…</div>
+  </div>
+
+  <script>
+    // ---- launch wiring (unchanged contract) -------------------------------
+    // spatialnav.js turns an OK/Enter press into a click() on the focused tile,
+    // so this one handler covers remote (OK) and pointer (tap). data-app →
+    // daemon launch (may set a TV user-agent); data-url → client-side nav.
+    document.getElementById('grid').addEventListener('click', function (e) {
+      const tile = e.target.closest('.tile');
+      if (!tile) return;
+      if (tile.dataset.app) {
+        fetch('/api/launch?app=' + encodeURIComponent(tile.dataset.app), { method: 'POST' })
+          .then(r => {
+            // Jellyfin with no server configured → daemon refuses (404) → Settings.
+            if (!r.ok && tile.dataset.app === 'jellyfin') location.href = '/settings.html';
+          })
+          .catch(() => {});
+        return;
+      }
+      if (tile.dataset.url) location.href = tile.dataset.url;
+    });
+
+    // ---- first-run nudge: badge + focus Settings until Jellyfin is set -----
+    fetch('/api/config').then(r => r.json()).then(function (c) {
+      if (c && c.jellyfinUrl) return;
+      const s = document.getElementById('app-settings');
+      if (!s) return;
+      s.classList.add('needs-setup');
+      s.setAttribute('data-badge', 'Setup');
+      s.focus();
+    }).catch(function () {});
+
+    // ---- capability whisper under the shelf reflects the focused app -------
+    const caphint = document.getElementById('caphint');
+    document.addEventListener('focusin', function () {
+      const a = document.activeElement;
+      const cap = a && a.classList && a.classList.contains('tile') ? a.getAttribute('data-cap') : '';
+      if (cap) { caphint.innerHTML = cap; caphint.classList.add('show'); }
+      else { caphint.classList.remove('show'); }
+    });
+
+    // ---- clock (12-hour, no leading zero) ---------------------------------
+    function tick() {
+      const d = new Date();
+      let h = d.getHours(); const ap = h >= 12 ? 'PM' : 'AM';
+      h = h % 12; if (h === 0) h = 12;
+      const m = String(d.getMinutes()).padStart(2, '0');
+      document.getElementById('clock').innerHTML =
+        h + ':' + m + '<span class="ampm">' + ap + '</span>';
+    }
+    tick(); setInterval(tick, 15000);
+
+    // ---- pairing overlay -------------------------------------------------
+    // Poll the daemon: it reports pairing "active" on first-run (no device
+    // paired) or when a paired phone taps "Add a device". While active we show
+    // a full-screen QR (rendered + rotated server-side); when a phone enrolls,
+    // active flips off and we reveal the launcher.
+    const onboard = document.getElementById('onboard');
+    const qrImg = document.getElementById('qrImg');
+    const qrFallback = document.getElementById('qrFallback');
+    const onboardStatus = document.getElementById('onboardStatus');
+    let onboardOpen = false, lastPairUrl = '', baseCount = null;
+
+    qrImg.addEventListener('error', function () {
+      // qrencode missing → fall back to the URL so the phone can open it by hand.
+      qrImg.style.display = 'none';
+      if (lastPairUrl) { qrFallback.textContent = lastPairUrl; qrFallback.style.display = 'block'; }
+    });
+
+    function pollPair() {
+      fetch('/api/pair/active').then(r => r.json()).then(function (s) {
+        if (s && s.active) {
+          if (!onboardOpen) {
+            onboardOpen = true; baseCount = s.deviceCount || 0;
+            onboardStatus.textContent = 'Waiting for your phone…';
+            onboardStatus.className = 'ostatus';
+            onboard.hidden = false;
+            requestAnimationFrame(() => onboard.classList.add('show'));
+          }
+          if (s.pairUrl && s.pairUrl !== lastPairUrl) {
+            lastPairUrl = s.pairUrl;
+            qrImg.style.display = 'block'; qrFallback.style.display = 'none';
+            qrImg.src = '/api/pair/qr.png?u=' + encodeURIComponent(s.pairUrl);
+          }
+        } else if (onboardOpen) {
+          // Pairing closed. If a new device appeared, celebrate then reveal the
+          // launcher; if the window just expired, hide quietly.
+          const added = s && typeof s.deviceCount === 'number' && baseCount !== null && s.deviceCount > baseCount;
+          onboardOpen = false; lastPairUrl = ''; baseCount = null;
+          if (added) {
+            onboardStatus.textContent = '✓ Paired';
+            onboardStatus.className = 'ostatus ok';
+            setTimeout(() => { onboard.classList.remove('show'); setTimeout(() => { onboard.hidden = true; }, 300); }, 1600);
+          } else {
+            onboard.classList.remove('show'); setTimeout(() => { onboard.hidden = true; }, 300);
+          }
+        }
+      }).catch(function () {});
+    }
+    pollPair();
+    setInterval(pollPair, 2500);
+  </script>
+</body>
+</html>

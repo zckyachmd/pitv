@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PiTV — Settings</title>
+<style>
+  /* ============================================================
+     PiTV Settings — "SLATE" first-run setup, matched to the
+     launcher: slate gradient, white accent (no teal), system font,
+     bold white focus ring readable from the couch. Every actionable
+     control is a focusable role=button div (OK/Enter → click via the
+     injected spatial-nav) except the URL <input>, which the phone
+     keyboard types into. Restyle only — wiring is unchanged.
+     ============================================================ */
+  :root {
+    color-scheme: dark;
+    --bg0:#0a0c10; --bg1:#101419;
+    --panel:#12171e; --panel-2:#0e131a; --hair:#1d232c;
+    --ink:#f5f7fa; --ink-dim:#8b93a1; --ink-faint:#5a6472;
+    --ring:#f5f7fa; --ok:#5fe3c6; --err:#ff8a8a;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; min-height:100%; overflow-x:hidden;
+    background:
+      radial-gradient(120% 70% at 50% -10%, rgba(255,255,255,.05), transparent 60%),
+      linear-gradient(180deg, var(--bg0), var(--bg1));
+    background-attachment:fixed;
+    color:var(--ink); font:19px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased; }
+
+  .wrap { max-width:960px; margin:0 auto; padding:64px 56px 80px; }
+
+  .brandline { display:flex; align-items:center; gap:14px; margin-bottom:34px; }
+  .wordmark { font-size:20px; font-weight:600; letter-spacing:.22em;
+    text-transform:uppercase; color:var(--ink); }
+  .wordmark b { font-weight:600; }
+  .crumb { color:var(--ink-faint); font-size:16px; letter-spacing:.08em;
+    text-transform:uppercase; }
+
+  h1 { margin:0; font-size:38px; font-weight:600; letter-spacing:.01em; }
+  .sub { margin:10px 0 0; color:var(--ink-dim); font-size:19px; }
+
+  .card { background:var(--panel); border:1px solid var(--hair); border-radius:24px;
+    padding:34px 38px; margin-top:34px; }
+  .card h2 { margin:0 0 6px; font-size:24px; font-weight:600; }
+  .card .lead { margin:0 0 24px; color:var(--ink-dim); font-size:17px; }
+
+  .status { font-size:18px; margin:0 0 22px; padding:16px 20px; border-radius:14px;
+    background:var(--panel-2); border:1px solid var(--hair); }
+  .status b { color:var(--ink); }
+  .muted { color:var(--ink-dim); }
+
+  .section-label { text-transform:uppercase; letter-spacing:.14em; font-size:14px;
+    color:var(--ink-faint); margin:24px 0 12px; }
+
+  /* focusable pill — matches the launcher's white-ring focus language */
+  .btn { display:inline-flex; align-items:center; gap:10px; background:#182029;
+    border:1px solid var(--hair); border-radius:14px; color:var(--ink);
+    font-size:19px; font-weight:600; padding:16px 24px; cursor:pointer;
+    user-select:none; outline:none;
+    transition:transform .16s cubic-bezier(.34,1.4,.5,1),
+               background .16s ease, box-shadow .16s ease; }
+  .btn:focus { transform:scale(1.03); background:#1c242f;
+    outline:4px solid var(--ring); outline-offset:4px;
+    box-shadow:0 16px 34px rgba(0,0,0,.55); }
+  /* primary = solid white, the clear commit action */
+  .btn.primary { background:var(--ink); border-color:var(--ink); color:var(--bg0); }
+  .btn.primary:focus { background:#fff; }
+
+  .discovered { display:flex; flex-direction:column; gap:12px; }
+  .server { justify-content:flex-start; width:100%; text-align:left; font-weight:500; }
+  .server .name { font-size:19px; font-weight:600; }
+  .server .addr { color:var(--ink-dim); font-size:15px; font-weight:400; margin-left:auto; }
+
+  .field { margin-top:8px; }
+  .field input { width:100%; padding:18px 20px; font-size:21px;
+    background:var(--panel-2); border:1px solid var(--hair); border-radius:14px;
+    color:var(--ink); outline:none;
+    transition:box-shadow .16s ease, border-color .16s ease; }
+  .field input:focus { border-color:var(--ring);
+    box-shadow:0 0 0 4px rgba(245,247,250,.9), 0 16px 34px rgba(0,0,0,.4); }
+  .hint { color:var(--ink-faint); font-size:15px; margin:10px 4px 0; }
+
+  .row { display:flex; gap:16px; margin-top:20px; flex-wrap:wrap; }
+
+  .result { margin-top:22px; font-size:18px; min-height:26px; }
+  .result.ok { color:var(--ok); }
+  .result.err { color:var(--err); }
+  .result.pending { color:var(--ink-dim); }
+
+  .divider { display:flex; align-items:center; gap:16px; color:var(--ink-faint);
+    font-size:14px; letter-spacing:.14em; margin:30px 0 8px; }
+  .divider::before, .divider::after { content:""; flex:1; height:1px; background:var(--hair); }
+
+  footer { margin-top:36px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brandline">
+      <span class="wordmark"><b>Pi</b>TV</span>
+      <span class="crumb">Settings</span>
+    </div>
+
+    <header>
+      <h1>Set up your media server</h1>
+      <p class="sub">Point PiTV at your own Jellyfin server — it plays on the TV with full hardware video.</p>
+    </header>
+
+    <div class="card">
+      <h2>Jellyfin server</h2>
+      <p class="lead">PiTV opens your server's web client on the TV (D-pad ready, hardware H.264).</p>
+
+      <div class="status" id="current">Current: <span class="muted">loading…</span></div>
+
+      <div class="section-label">Found on your network</div>
+      <div class="discovered" id="discovered">
+        <div class="muted" id="scanMsg">Scanning your network…</div>
+      </div>
+      <div class="row">
+        <div class="btn" id="rescan" role="button" tabindex="0">↻ Rescan</div>
+      </div>
+
+      <div class="divider">OR ENTER MANUALLY</div>
+      <div class="field">
+        <input type="text" id="url" placeholder="http://192.168.1.205:8096"
+               autocapitalize="off" autocorrect="off" spellcheck="false">
+        <p class="hint">Focus this field with the D-pad, then type the address on your phone's keyboard.</p>
+      </div>
+
+      <div class="row">
+        <div class="btn" id="test" role="button" tabindex="0">Test connection</div>
+        <div class="btn primary" id="save" role="button" tabindex="0">Save</div>
+      </div>
+
+      <div class="result pending" id="result">&nbsp;</div>
+
+      <div class="row" id="afterSave" style="display:none">
+        <div class="btn primary" id="open" role="button" tabindex="0">▶ Open Jellyfin now</div>
+      </div>
+    </div>
+
+    <footer>
+      <div class="btn" id="back" role="button" tabindex="0">← Back to Home</div>
+    </footer>
+  </div>
+
+  <script>
+    // ---- wiring unchanged from the working build ------------------------
+    const $ = id => document.getElementById(id);
+    const urlEl = $('url'), resultEl = $('result');
+
+    function setResult(cls, msg) { resultEl.className = 'result ' + cls; resultEl.textContent = msg; }
+
+    // Load the currently-saved config and prefill the field.
+    function loadConfig() {
+      fetch('/api/config').then(r => r.json()).then(c => {
+        if (c && c.jellyfinUrl) {
+          $('current').innerHTML = 'Current: <b>' + escapeHtml(c.jellyfinUrl) + '</b>';
+          if (!urlEl.value) urlEl.value = c.jellyfinUrl;
+        } else {
+          $('current').innerHTML = 'Current: <span class="muted">not configured yet</span>';
+        }
+      }).catch(() => {});
+    }
+
+    // Scan the LAN for Jellyfin servers; render each as a pick-able button.
+    function scan() {
+      const box = $('discovered');
+      box.innerHTML = '<div class="muted" id="scanMsg">Scanning your network…</div>';
+      fetch('/api/jellyfin/discover').then(r => r.json()).then(d => {
+        const servers = (d && d.servers) || [];
+        if (!servers.length) {
+          box.innerHTML = '<div class="muted">No Jellyfin servers found — enter the address manually below.</div>';
+          return;
+        }
+        box.innerHTML = '';
+        servers.forEach(s => {
+          const el = document.createElement('div');
+          el.className = 'btn server';
+          el.setAttribute('role', 'button');
+          el.setAttribute('tabindex', '0');
+          el.innerHTML = '<span class="name">' + escapeHtml(s.name || 'Jellyfin') +
+                         '</span><span class="addr">' + escapeHtml(s.url) + '</span>';
+          el.addEventListener('click', () => { urlEl.value = s.url; test(); });
+          box.appendChild(el);
+        });
+      }).catch(() => {
+        box.innerHTML = '<div class="muted">Network scan failed — enter the address manually below.</div>';
+      });
+    }
+
+    // Probe a URL via the daemon (server-side, avoids browser CORS/mixed-content).
+    function test() {
+      const u = urlEl.value.trim();
+      if (!u) { setResult('err', 'Enter a server address first.'); return; }
+      setResult('pending', 'Testing ' + u + ' …');
+      fetch('/api/jellyfin/test?url=' + encodeURIComponent(u)).then(r => r.json()).then(res => {
+        if (res.ok) {
+          urlEl.value = res.url; // show the normalized form
+          setResult('ok', '✓ Connected to ' + (res.name || 'Jellyfin') +
+                          (res.version ? ' (v' + res.version + ')' : ''));
+        } else {
+          setResult('err', '✗ ' + (res.error || 'could not reach server'));
+        }
+      }).catch(() => setResult('err', '✗ request failed'));
+    }
+
+    // Persist the URL. The daemon validates/normalizes it.
+    function save() {
+      const u = urlEl.value.trim();
+      if (!u) { setResult('err', 'Enter a server address first.'); return; }
+      setResult('pending', 'Saving…');
+      fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jellyfinUrl: u })
+      }).then(r => r.json().then(body => ({ ok: r.ok, body }))).then(({ ok, body }) => {
+        if (ok) {
+          urlEl.value = body.jellyfinUrl;
+          $('current').innerHTML = 'Current: <b>' + escapeHtml(body.jellyfinUrl) + '</b>';
+          setResult('ok', '✓ Saved. The Jellyfin tile now opens your server.');
+          $('afterSave').style.display = 'flex';
+        } else {
+          setResult('err', '✗ ' + (body.error || 'save failed'));
+        }
+      }).catch(() => setResult('err', '✗ save failed'));
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    $('rescan').addEventListener('click', scan);
+    $('test').addEventListener('click', test);
+    $('save').addEventListener('click', save);
+    $('open').addEventListener('click', () => { fetch('/api/launch?app=jellyfin', { method: 'POST' }); });
+    $('back').addEventListener('click', () => { location.href = '/grid.html'; });
+
+    loadConfig();
+    scan();
+  </script>
+</body>
+</html>

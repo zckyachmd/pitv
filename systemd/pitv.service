@@ -1,0 +1,61 @@
+# PiTV appliance supervisor — the daemon owns Chromium (launch + watchdog +
+# recovery); systemd owns the daemon. Two layers of supervision:
+#
+#   systemd  --Restart=on-failure-->  pitv-daemon  --watchdog-->  Chromium
+#
+# On the Pi this unit starts inside the labwc/Wayland session (it needs a
+# compositor + WAYLAND_DISPLAY to place the browser). Install as a user unit
+# under the kiosk session, OR set the display env explicitly as below.
+#
+# Placement: /etc/systemd/system/pitv.service  (system)  — enable with:
+#   systemctl enable --now pitv.service
+
+[Unit]
+Description=PiTV appliance (launcher + phone control + Chromium watchdog)
+After=network-online.target
+Wants=network-online.target
+# Ensure the compositor is up first (adjust to your labwc unit name).
+After=labwc.service
+Wants=labwc.service
+
+[Service]
+Type=simple
+User=pitv
+Group=pitv
+
+# --- Wayland session env (labwc). Adjust UID (1000) / seat as needed. ---
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=XDG_SESSION_TYPE=wayland
+
+# Managed mode: the daemon launches + supervises Chromium itself. CDP stays on
+# loopback (127.0.0.1:9222); only the phone WS (:8090) is exposed to the LAN.
+# NOTE: --debug is intentionally ABSENT in production (no fault-injection hooks).
+ExecStart=/usr/local/bin/pitv-daemon \
+  -web /usr/share/pitv/web \
+  -http :8090 \
+  -tls \
+  -launch-chrome \
+  -chrome /usr/bin/chromium \
+  -launcher http://127.0.0.1:8090/grid.html \
+  -state /var/lib/pitv/devices.json \
+  -config /var/lib/pitv/config.json \
+  -cert /var/lib/pitv/cert.pem \
+  -key /var/lib/pitv/key.pem \
+  -profile /var/lib/pitv/chrome
+
+# If the daemon itself dies, systemd relaunches it; the daemon relaunches a dead
+# browser. Rate-limit so a hard crash loop doesn't spin the CPU.
+Restart=on-failure
+RestartSec=3
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+# Modest hardening (the browser still needs broad access; keep it light).
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pitv
+ProtectHome=true
+
+[Install]
+WantedBy=graphical.target

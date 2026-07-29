@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>isTrusted probe</title></head>
+<body style="font:16px system-ui;background:#0b0f14;color:#e8eef5;padding:24px">
+<h1>event.isTrusted probe</h1>
+<p>Records <code>event.isTrusted</code> for each input source. Driven over CDP.</p>
+<pre id="out"></pre>
+<script>
+  // Record the isTrusted flag of the most recent event of each type.
+  window.__seen = {};
+  function rec(type, e) {
+    window.__seen[type] = { isTrusted: e.isTrusted };
+    document.getElementById('out').textContent = JSON.stringify(window.__seen, null, 2);
+  }
+  addEventListener('keydown',   function (e) { rec('cdp_keyboard', e); }, true);
+  addEventListener('mousedown', function (e) { rec('cdp_mouse', e); }, true);
+  addEventListener('touchstart', function (e) { rec('cdp_touch', e); }, true);
+
+  // A page-JavaScript-dispatched event, for contrast. Uses a distinct event
+  // type (keyup) so it never overwrites the CDP keydown record above.
+  window.__dispatchJS = function () {
+    var captured = null;
+    document.body.addEventListener('keyup', function (e) { captured = { isTrusted: e.isTrusted }; }, { once: true, capture: true });
+    document.body.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', bubbles: true }));
+    window.__seen['js_dispatched'] = captured;
+    return captured;
+  };
+</script>
+</body>
+</html>
