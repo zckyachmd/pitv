@@ -10,10 +10,15 @@ flowchart TD
   G --> C[Async control plane]
   I --> U[Restricted uinput backend]
   I --> D[CDP fallback / text]
-  C --> B[Browser supervisor / provider registry]
+  C --> B[Hybrid runtime manager / provider registry]
   C --> E[Config / Doctor / repair engine]
   E --> H[Restricted on-demand privilege helper]
-  B --> K[Chromium / labwc / KMS]
+  B --> L[Lightweight local launcher]
+  B --> M[Qualified native media]
+  B --> W2[Compatible web engine / Chromium]
+  L --> K[labwc / KMS]
+  M --> K
+  W2 --> K
   U --> K
   E --> A[PipeWire / NetworkManager / DNS / systemd]
   CLI[Local CLI] --> E
@@ -30,7 +35,7 @@ TLS 1.3 preferred, >=1.2 if required; valid SAN/time/chain and hostname. Private
 Schema-versioned desired/effective values, capability registry, validation, ownership, operation lock, apply/read-back/verify, durable atomic persistence and rollback journal. Distinguish unsupported, pending reboot, failed, applied. UI and CLI use same engine; admin-only privileged operations. Network/DNS/TLS/display change transaction with timeout, preserve old access and rollback even after daemon restart. Browser DoH via verified managed policy; device scope via supported OS resolver/network manager. Show active resolver, filtering/strict mode and reachability; preserve LAN name resolution; no silent plaintext fallback in strict mode. Presets are configuration data, not a bundled DNS proxy. Custom provider URL allowlist/validation and redirect/DNS checks; block unsafe local privileged destinations while allowing explicitly configured local media hosts.
 
 ## Runtime and UI
-Chromium only when needed for web workloads, single active provider; measure idle launcher before considering alternate runtime. Use hardware decode evidence, no insecure flags. Profile resolution/refresh separately from playback codec. Resource-aware recovery based on measured pressure; zram proof before default. Native cursor candidate via labwc; CDP fallback. TV UI vanilla or comparably light static assets; phone web UI TypeScript/static build, shared JSON semantic tokens with platform-specific components. Explicit focus graph, high contrast, reduced motion, touch targets, accessibility, device status. Remote haptic feedback is local and distinct from applied result. Offline Home and actionable provider fallback. Unified catalog routes TV and remote through same policy.
+Browser-independent default Home, settings, pairing and recovery; Chromium only when needed by compatible web providers, with exclusive foreground runtime ownership. Use hardware decode evidence, no insecure flags. Profile resolution/refresh separately from playback codec. Resource-aware recovery based on measured pressure; zram proof before default. Native cursor candidate via labwc; CDP fallback. TV local UI toolkit selected via #53/#75, not dependent on Chromium; phone web UI TypeScript/static build, shared JSON semantic tokens with platform-specific components. Explicit focus graph, high contrast, reduced motion, touch targets, accessibility, device status. Remote haptic feedback is local and distinct from applied result. Offline Home and actionable provider fallback. Unified catalog routes TV and remote through same policy.
 
 ## Lifecycle
 Proposed /usr/local/bin/pitv entry point, /opt/pitv/releases/<version> with current/previous, /etc/pitv config and ownership manifest, /var/lib/pitv persistent state, /var/cache/pitv disposable cache, /run/pitv IPC. System journal bounded. CLI/installer must work when daemon is dead. Verified bootstrap trust root independent of artifact checksum; signed release manifest, ARM64 artifact and version metadata. Stage then atomically switch, verify health, rollback binary AND compatible state; lock lifecycle operations, resume/rollback after interruption. Uninstall default preserves user state, purge explicit, restore only owned unchanged config, never blindly autoremove or stop unrelated services. Dedicated/shared profiles; shared avoids global boot/DNS/hostname changes by default. Doctor status READY/DEGRADED/BLOCKED/AWAITING_HARDWARE; do not claim actual audio from card enumeration alone. Repair classify diagnostic-only, safe automatic, reversible, approval-required, manual; verify or rollback, backoff/circuit breaker. Local recovery even if web/TLS/display broken.
@@ -40,3 +45,6 @@ Before implementation: module boundaries, protocol/session trust, private CA boo
 
 ## Refinement v2 — contract index
 Read [module boundaries](ARCHITECTURE/MODULE_BOUNDARIES.md), [state model](ARCHITECTURE/STATE_MODEL.md), [privilege model](ARCHITECTURE/PRIVILEGE_MODEL.md), [remote protocol](SPECIFICATIONS/REMOTE_PROTOCOL.md), [configuration schema](SPECIFICATIONS/CONFIGURATION_SCHEMA.md), [TLS/pairing](SPECIFICATIONS/TLS_AND_PAIRING.md), [CLI](SPECIFICATIONS/CLI_CONTRACT.md), and [lifecycle](SPECIFICATIONS/LIFECYCLE_CONTRACT.md). These define invariants and failure contracts; exact wire formats, package versions, crypto/library choices and numeric limits remain owning-issue ADR decisions. Maintain one source of truth for config and independent state domains. See [ADR index](ADR/README.md), [design](DESIGN/DESIGN_SYSTEM.md), [operations](OPERATIONS/OPERATIONS_PLAN.md) and [benchmark](PERFORMANCE/BENCHMARK_PROTOCOL.md).
+
+## Roadmap v3 runtime contract
+[Runtime routing](ARCHITECTURE/RUNTIME_ROUTING.md) is normative for the hybrid target. #53 comparative research precedes #75 ADR, #76 common lifecycle, and #22 launcher. #23 optimizes provider-only Chromium; #24 measures peak switching and Home without browser; #77 evaluates native local-media. Reuse #7 merged recovery, do not introduce a second supervisor. Keep one foreground owner, release inputs on switch, reap prior browser, preserve profile, return to independent Home on failure. Secure remote/configuration and release admission remain unchanged. No candidate engine or toolkit has been selected or physically validated yet.
