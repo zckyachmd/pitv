@@ -26,4 +26,7 @@ Each transition records reason code, timestamp/monotonic elapsed where appropria
 | Apply fails/timeout/reboot | recover journal, rollback known-good or explicit blocked |
 | Repeated failures | circuit breaker; local actionable recovery, no restart storm |
 
-Test event ordering, duplicates, shutdown, unknown capability and races; verify state read-back in TV, web and CLI. No hardware-ready inference from mocks. 
+Test event ordering, duplicates, shutdown, unknown capability and races; verify state read-back in TV, web and CLI. No hardware-ready inference from mocks.
+
+## Runtime state domain (v3)
+Represent desired/active runtime identity (local Home, native media, web provider), generation, stopped/starting/ready/recovering/failed, owner and readiness reason. Browser stopped while local Home is active is healthy, not degraded. Switch invalidates stale input and operations; release held keys before ownership change. Provider failure returns to independent Home; do not reset unrelated state domains. #57 defines fixtures, #76 implements transition and recovery.
