@@ -14,4 +14,9 @@ Transaction: validate role/capability/revision -> plan -> lock (cross-process) -
 | Display/audio/input | #67 |
 | Security/maintenance | #68 |
 
-DNS: system or explicit custom resolver, filtering presets/external Pi-hole/AdGuard Home, browser vs device scope; verified Chromium DoH capability; strict encrypted policy no silent downgrade; local names and route rollback. DNS is not guaranteed YouTube ad blocking. Do not add DNS server. Test invalid resolver, network timeout, DNS policy failure, concurrent UI/CLI/repair, disk full, restart, unsupported hardware. 
+DNS: system or explicit custom resolver, filtering presets/external Pi-hole/AdGuard Home, browser vs device scope; verified Chromium DoH capability; strict encrypted policy no silent downgrade; local names and route rollback. DNS is not guaranteed YouTube ad blocking. Do not add DNS server. Test invalid resolver, network timeout, DNS policy failure, concurrent UI/CLI/repair, disk full, restart, unsupported hardware.
+## Current Jellyfin file persistence (#6)
+
+The daemon currently reads an unversioned Jellyfin file as revision 0, then writes schema version 1 with a positive increasing revision. It validates the candidate before writing and publishes the new value only after the same-directory replacement and directory sync succeed. Concurrent callers of this daemon are serialized. The cross-process configuration engine and OS apply/confirm workflow remain tracked by #27.
+
+A `<config-path>.previous` file guards an interrupted transaction. Non-empty contents are the previous revision. An empty guard means the first transaction had no previous file. When the guard remains on restart, config reads and changes report HTTP 503 and prompt for local recovery. With PiTV stopped, preserve both files, validate the known-good revision or restore a trusted backup, then remove the guard and restart. If the previous revision did not exist, preserve the candidate for diagnosis and restore the unconfigured state. Check that Home remains available and verify config before trying another change.
