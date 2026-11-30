@@ -10,9 +10,7 @@
 //   3. Injects spatialnav.js so an otherwise un-navigable page responds to arrows.
 //   4. Receives semantic actions ({"action":"RIGHT"} etc.) from phones and
 //      translates them to Input.dispatchKeyEvent — never exposing CDP to the LAN.
-//   5. Reads document.activeElement back over CDP and echoes it to the phone,
-//      proving the same channel can carry playback/UI state (Media Session API
-//      goes here in the real build).
+//   5. Reports the focused element's editing capability over CDP.
 package main
 
 import (
@@ -415,23 +413,47 @@ func (c *cdp) currentURL() string {
 	return r.Result.Value
 }
 
-// focusState reports the id/tag and value of the currently focused element.
+const focusExpression = `(() => {
+	const element = document.activeElement;
+	if (!element || element === document.body) return "none";
+	if (element.isContentEditable) return "contenteditable";
+	if (element.disabled || element.readOnly) return "control";
+	if (element.tagName === "TEXTAREA") return "textarea";
+	if (element.tagName === "INPUT") return element.type;
+	return "control";
+})()`
+
+// focusState reports only a fixed set of focus categories.
 func (c *cdp) focusState() string {
-	expr := `(function(){var a=document.activeElement;if(!a||a===document.body)return "(none)|";` +
-		`return ((a.id||a.tagName.toLowerCase())+"|"+((a.value!==undefined&&a.value!==null)?a.value:""));})()`
 	res, err := c.call("Runtime.evaluate", map[string]interface{}{
-		"expression": expr, "returnByValue": true,
+		"expression": focusExpression, "returnByValue": true,
 	})
 	if err != nil {
-		return "(err)|"
+		return "unavailable"
 	}
+	return decodeFocusState(res)
+}
+
+func decodeFocusState(res json.RawMessage) string {
 	var r struct {
 		Result struct {
 			Value string `json:"value"`
 		} `json:"result"`
+		Exception json.RawMessage `json:"exceptionDetails"`
 	}
-	json.Unmarshal(res, &r)
-	return r.Result.Value
+	if json.Unmarshal(res, &r) != nil || r.Exception != nil {
+		return "unavailable"
+	}
+	switch r.Result.Value {
+	case "none", "control", "contenteditable", "textarea", "text", "password",
+		"email", "search", "tel", "url", "number":
+		return r.Result.Value
+	case "button", "checkbox", "color", "date", "datetime-local", "file", "hidden", "image",
+		"month", "radio", "range", "reset", "submit", "time", "week":
+		return "control"
+	default:
+		return "unavailable"
+	}
 }
 
 func (c *cdp) inject(script string) error {
@@ -506,8 +528,12 @@ type wsOut struct {
 	Challenge string `json:"challenge,omitempty"`
 	Name      string `json:"name,omitempty"`
 	Code      string `json:"code,omitempty"`
-	Focus     string `json:"focus,omitempty"`
 	Value     string `json:"value,omitempty"`
+}
+
+type wsFocus struct {
+	Type  string `json:"type"`
+	Focus string `json:"focus"`
 }
 
 // Origin is validated explicitly inside serveWS; the upgrader must not also
@@ -1003,15 +1029,10 @@ func serveWS(sup *Supervisor, auth *Auth, allowUnauth bool) http.HandlerFunc {
 func emit(conn *wsConn, sup *Supervisor) {
 	c := sup.cur.Load()
 	if c == nil {
-		conn.send(wsOut{Type: "state", Focus: "(recovering)", Value: ""})
+		conn.send(wsFocus{Type: "state", Focus: "recovering"})
 		return
 	}
-	st := c.focusState()
-	focus, value := st, ""
-	if i := bytes.IndexByte([]byte(st), '|'); i >= 0 {
-		focus, value = st[:i], st[i+1:]
-	}
-	conn.send(wsOut{Type: "state", Focus: focus, Value: value})
+	conn.send(wsFocus{Type: "state", Focus: c.focusState()})
 }
 
 // ---- main -----------------------------------------------------------------

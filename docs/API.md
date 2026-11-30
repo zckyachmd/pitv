@@ -98,7 +98,7 @@ last accepted one is dropped). `text` is empty for most actions.
 | Message | Meaning |
 |---|---|
 | `{"type":"ping"}` | Heartbeat; reply `{"type":"pong"}` (or any frame resets the deadline). |
-| `{"type":"state","focus","value"}` | Current focused element / value (for the remote's status line). |
+| `{"type":"state","focus":"…"}` | Focus category for the status line. `none`, `control`, `unavailable`, `recovering`, `contenteditable`, `textarea`, or an allowlisted text input type. The frame carries no field contents or element identifiers. |
 | `{"type":"input","value":"dpad"｜"trackpad"}` | The active app's preferred remote mode — the phone auto-switches. |
 | `{"type":"error","code":"…"}` | `auth_failed`, `rate_limited`, `action_rejected`, etc. |
 

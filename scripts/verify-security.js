@@ -5,6 +5,7 @@
 //
 // Node >=22: globalThis.crypto (WebCrypto) + built-in WebSocket + fetch.
 
+const { launcherFocus } = require('./verify-launcher');
 const BASE = 'http://127.0.0.1:8090';
 const WS = 'ws://127.0.0.1:8090/ws';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -114,7 +115,7 @@ async function main() {
     const s = await pairAndAuth('Pixel-A');
     check('paired+authed device controls', s.authok && s.authok.type === 'authok');
     const st = await s.cmd('RIGHT');
-    check('authed control moves focus', st && st.type === 'state' && /^app-/.test(st.focus || ''), `focus=${st && st.focus}`);
+    check('authed control moves focus', st && st.type === 'state' && /^app-/.test(await launcherFocus() || ''));
     s.c.close();
   }
 
@@ -229,7 +230,7 @@ async function main() {
     const ok = await s.cmd('RIGHT');                     // still works afterward
     check('unknown action rejected', e1 && e1.type === 'error' && e1.code === 'action_rejected');
     check('arbitrary URL / unknown app id rejected', e2 && e2.type === 'error' && e3 && e3.type === 'error');
-    check('valid action still works after rejects', ok && ok.type === 'state' && /^app-/.test(ok.focus || ''));
+    check('valid action still works after rejects', ok && ok.type === 'state' && /^app-/.test(await launcherFocus() || ''));
     s.c.close();
   }
 

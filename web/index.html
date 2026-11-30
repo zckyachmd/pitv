@@ -128,7 +128,7 @@
 
     <div id="remote" class="hidden">
       <!-- kept for the daemon's state pushes; not shown as product chrome -->
-      <div class="card state hidden">focus: <b id="focus">—</b> &nbsp; value: <span id="value">—</span></div>
+      <div class="card state hidden">focus: <b id="focus">—</b></div>
 
       <div class="seg">
         <button id="modeDpad" class="segbtn on">D-pad</button>
@@ -271,7 +271,7 @@ function connect() {
       return;
     }
     if (m.type === 'authok') { $('dot').classList.add('on'); $('whoami').textContent = m.name || cred.name; return; }
-    if (m.type === 'state') { $('focus').textContent = m.focus || '—'; $('value').textContent = m.value || '—'; return; }
+    if (m.type === 'state') { $('focus').textContent = m.focus || '—'; return; }
     // The daemon pushes the active app's preferred input profile on launch/home
     // so the remote auto-switches: D-pad for TV-native apps, trackpad for the
     // mouse-driven DRM apps (Netflix/Prime). The manual toggle still overrides.
