@@ -719,6 +719,14 @@ func writeJSON(w http.ResponseWriter, code int, v interface{}) {
 	json.NewEncoder(w).Encode(v)
 }
 
+func requireAuthStore(w http.ResponseWriter, auth *Auth) bool {
+	if auth.available() {
+		return true
+	}
+	writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": authStoreUnavailable})
+	return false
+}
+
 // registerAuthRoutes wires pairing + device management.
 //   - admin/pairing-init endpoints are LOOPBACK ONLY (the physically-present
 //     console); a phone on the LAN cannot mint tokens or revoke devices.
@@ -737,6 +745,12 @@ func registerAuthRoutes(mux *http.ServeMux, auth *Auth) {
 			return
 		}
 		id, secret := auth.NewPairing(pairTTL)
+		if id == "" {
+			if requireAuthStore(w, auth) {
+				writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "pairing_capacity"})
+			}
+			return
+		}
 		auditf("pair_new id=%s ttl=%s", id, pairTTL)
 		writeJSON(w, 200, map[string]interface{}{
 			"enrollId": id, "enrollSecret": secret, "ttlSeconds": int(pairTTL.Seconds()),
@@ -760,6 +774,9 @@ func registerAuthRoutes(mux *http.ServeMux, auth *Auth) {
 		}
 		nonce, ok := auth.EnrollChallenge(body.EnrollID)
 		if !ok {
+			if !requireAuthStore(w, auth) {
+				return
+			}
 			auditf("enroll_challenge_reject ip=%s", clientIPStr(r))
 			writeJSON(w, 400, map[string]string{"error": "enrollment_invalid_or_expired"})
 			return
@@ -791,7 +808,11 @@ func registerAuthRoutes(mux *http.ServeMux, auth *Auth) {
 		id, errCode := auth.Enroll(body.EnrollID, body.Nonce, body.DeviceName, body.PublicKey, body.Proof)
 		if errCode != "" {
 			auditf("enroll_fail ip=%s code=%s", clientIPStr(r), errCode)
-			writeJSON(w, 400, map[string]string{"error": errCode})
+			status := http.StatusBadRequest
+			if errCode == authStoreUnavailable {
+				status = http.StatusServiceUnavailable
+			}
+			writeJSON(w, status, map[string]string{"error": errCode})
 			return
 		}
 		auditf("enroll_ok device=%s name=%q ip=%s", id, body.DeviceName, clientIPStr(r))
@@ -802,6 +823,9 @@ func registerAuthRoutes(mux *http.ServeMux, auth *Auth) {
 	mux.HandleFunc("/api/devices", func(w http.ResponseWriter, r *http.Request) {
 		if !isLoopback(r) {
 			http.Error(w, "loopback only", 403)
+			return
+		}
+		if !requireAuthStore(w, auth) {
 			return
 		}
 		type row struct {
@@ -826,6 +850,9 @@ func registerAuthRoutes(mux *http.ServeMux, auth *Auth) {
 			return
 		}
 		active, id, secret, ttl, count := auth.PairState(pairTTL)
+		if !requireAuthStore(w, auth) {
+			return
+		}
 		resp := map[string]interface{}{"active": active, "deviceCount": count, "ttlSeconds": ttl}
 		if active {
 			host := localIPv4()
@@ -847,6 +874,9 @@ func registerAuthRoutes(mux *http.ServeMux, auth *Auth) {
 			return
 		}
 		active, id, secret, _, _ := auth.PairState(pairTTL)
+		if !requireAuthStore(w, auth) {
+			return
+		}
 		if !active {
 			http.Error(w, "no active pairing", 404)
 			return
@@ -881,7 +911,11 @@ func registerAuthRoutes(mux *http.ServeMux, auth *Auth) {
 			http.Error(w, "bad json", 400)
 			return
 		}
-		ok := auth.Revoke(body.DeviceID)
+		ok, err := auth.Revoke(body.DeviceID)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"ok": false, "error": authStoreUnavailable})
+			return
+		}
 		auditf("device_revoke device=%s ok=%v", body.DeviceID, ok)
 		writeJSON(w, 200, map[string]bool{"ok": ok})
 	})
@@ -900,6 +934,9 @@ func serveWS(sup *Supervisor, auth *Auth, allowUnauth bool) http.HandlerFunc {
 		if !originOK(r) {
 			auditf("ws_origin_reject origin=%q host=%q ip=%s", r.Header.Get("Origin"), r.Host, clientIPStr(r))
 			http.Error(w, "bad origin", http.StatusForbidden)
+			return
+		}
+		if !requireAuthStore(w, auth) {
 			return
 		}
 		raw, err := upgrader.Upgrade(w, r, nil)
@@ -940,7 +977,10 @@ func serveWS(sup *Supervisor, auth *Auth, allowUnauth bool) http.HandlerFunc {
 			raw.SetReadDeadline(time.Time{})
 
 			h := &connHandle{close: func() { raw.Close() }}
-			auth.registerConn(deviceID, h)
+			if !auth.registerConn(deviceID, h) {
+				conn.send(wsOut{Type: "error", Code: "auth_failed"})
+				return
+			}
 			defer auth.unregisterConn(deviceID, h)
 			auth.touch(deviceID)
 			conn.send(wsOut{Type: "authok", Name: auth.nameOf(deviceID)})
@@ -1071,6 +1111,9 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", serveWS(sup, auth, *allowUnauth))
 	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
+		if !requireAuthStore(w, auth) {
+			return
+		}
 		if sup.cur.Load() == nil {
 			w.WriteHeader(503)
 			return

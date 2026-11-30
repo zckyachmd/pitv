@@ -34,7 +34,7 @@ regardless of which listener you hit. The tables below mark each one.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | `POST` | `/api/pair/new` | loopback | Mint a one-use enrollment token. `{"enrollId","enrollSecret","ttlSeconds"}`. |
-| `GET` | `/api/pair/active` | loopback | Is pairing open? `{"active":bool,"deviceCount":n,"ttlSeconds":n,"pairUrl"?}`. Open when zero devices are paired (first-run) or a paired phone opened an add-a-device window. `pairUrl` is present only when active and rotates as the token refreshes. |
+| `GET` | `/api/pair/active` | loopback | Is pairing open? `{"active":bool,"deviceCount":n,"ttlSeconds":n,"pairUrl"?}`. Opens automatically on first run before any device record exists. A paired phone can open an add-a-device window. Revoking the last device requires the local console for new enrollment. |
 | `GET` | `/api/pair/qr.png` | loopback | PNG QR of the current pair URL (via system `qrencode`). `404` when pairing is closed or `qrencode` is missing. |
 | `POST` | `/api/enroll/challenge` | LAN (rate-limited) | Body `{"enrollId"}` → `{"nonce"}` (one-use). |
 | `POST` | `/api/enroll` | LAN (rate-limited) | Body `{"enrollId","nonce","deviceName","publicKey","proof"}` → `{"deviceId"}`. `proof` = `HMAC-SHA256(enrollSecret, "enroll|"+nonce+"|"+publicKey+"|"+deviceName)`. |
@@ -44,7 +44,9 @@ regardless of which listener you hit. The tables below mark each one.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | `GET` | `/api/devices` | loopback | List paired devices: `[{"id","name","createdAt","lastSeen","revoked"}]`. |
-| `POST` | `/api/devices/revoke` | loopback | Body `{"deviceId"}` → `{"ok":bool}`. Drops live sessions and blocks re-auth. |
+| `POST` | `/api/devices/revoke` | loopback | Body `{"deviceId"}` → `{"ok":bool}`. Drops live sessions immediately. Success confirms the revocation was persisted. |
+
+An unavailable paired-device store returns HTTP 503 with `{"error":"auth_store_unavailable"}` and blocks remote control and pairing. An interrupted write marker (`<state-file>.pending`) requires local recovery. Stop PiTV before reconciling the store against a trusted backup and the operator's last enrollment or revocation decision. Restore only a verified device list and resolve the incident before removing the marker and restarting. Preserve the failed files for local diagnosis. If the storage failure prevented creating the marker, restart can only see the last readable on-disk state. Verify the intended revocation during recovery before re-enabling remote access.
 
 > `/debug/{kill,hang,leave,status}` exist only when the daemon is run with `-debug`
 > (test fault-injection). They are absent in production.
