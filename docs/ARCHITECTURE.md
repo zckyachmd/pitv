@@ -199,3 +199,9 @@ real debugging time.
 - Talk to the daemon / integrate → [API.md](API.md)
 - Understand the security posture → [SECURITY.md](../SECURITY.md)
 - Build, test, and deploy changes → [CONTRIBUTING.md](../CONTRIBUTING.md)
+
+## Browser recovery behavior (#7)
+
+Browser process liveness and launcher readiness are checked separately. A live Chromium without a usable CDP connection first gets a bounded reattach attempt. If reattach fails, the managed supervisor can restart its own Chromium. It publishes readiness only after navigation to Home, the navigation script and a responsive renderer are confirmed. On repeated failures it backs off, enters a cooldown and logs the next action for the operator. A Home request or watchdog observation cannot start a second recovery. Shutdown cancels reconnect and joins cleanup of the managed Chromium. External Chromium processes are not owned or killed by PiTV.
+
+The existing readiness endpoint reports unavailable while recovery is pending. Loopback fault fixtures and disposable headless browser tests exercise process death, lost CDP and a hung renderer. Physical Pi recovery time remains part of release acceptance.
