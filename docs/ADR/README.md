@@ -10,7 +10,9 @@ The PRD fixes release scope, but implementation choices requiring evidence stay 
 | TLS bootstrap, key custody, rotation | #58 | platform/state contracts |
 | Native input and privilege boundary | #16/#18 | threat model, hardware proof |
 | Config transactions and network rollback | #27/#29 | persistence and privilege contracts |
-| Chromium profile and zram | #23/#24 | measured baseline |
+| Hybrid runtime/toolkit and route selection | #75 | #53 comparative evidence and module/catalog contracts |
+| Chromium provider profile and zram | #23/#24 | measured baseline and #75 |
+| Native media route or fallback | #77 | native/media compatibility and physical evidence |
 | Release signing, rotation and downgrade | #35/#36 | CI, lifecycle contract |
 | Native Wi-Fi framework/transport | #45 | #44 accepted |
 | BLE security/GATT/route selection | #48 | #47 accepted |
