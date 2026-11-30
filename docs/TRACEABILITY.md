@@ -1,13 +1,13 @@
 # Requirement traceability and evidence ledger
 
-All entries planned, not verified. Actual issue status on GitHub is authoritative. For each completed implementation, link PR, tests and sanitized evidence; #44 reviews every required v0.1 row. A later feature may not start before its admission gate.
+Actual issue status on GitHub is authoritative. For each completed implementation, link PR, tests and sanitized evidence. #44 reviews every required v0.1 row. A later feature may not start before its admission gate.
 
 | PRD | Implementation issues | Validation owner / evidence |
 |---|---|---|
 | R01 Input/control | #9 #12 #17 #18 #19 #60 | #3 #44: latency, queue, replay, reset |
 | R02 Web remote | #20 #60 #69 | #69 #44: actual Safari/Chrome, gestures/reconnect |
 | R03 Launcher/design | #21 #22 #69 | #44: TV focus/offline and accessibility |
-| R04 TLS/auth | #4 #5 #13 #14 #15 #58 #59 #60 #65 | #69 #44: trust, pairing, role, revoke, origin |
+| R04 TLS/auth | #4 #5 #13 #14 #15 #58 #59 #60 #65 | #4 host evidence below. #69 #44: trust, pairing, role, revoke, origin |
 | R05 Chromium/resource | #23 #24 #63 | #3 #44: decoder, memory/CPU, storage, soak |
 | R06 Providers | #8 #43 | #44: actual capability matrix |
 | R07 Audio/display | #25 #26 #67 | #44: audible sound, hotplug and mode recovery |
@@ -25,3 +25,7 @@ All entries planned, not verified. Actual issue status on GitHub is authoritativ
 
 ## Evidence record template
 Requirement/issue ID; commit/PR; test type (static/unit/integration/simulation/physical); environment and versions; procedure/commands; expected/actual; artifact or sanitized trace link; result PASS/FAIL/BLOCKED/NOT RUN; limitation; reviewer. No placeholder PASS. Physical tests cannot be replaced by mocks. Before closure, reconcile traceability and update docs with actual implemented behavior.
+
+## Recorded implementation evidence
+
+- R04 / [#4](https://github.com/zckyachmd/pitv/issues/4) — Go decoder unit tests, race run, vet and Linux ARM64 cross-build passed on macOS ARM64. A loopback-only headless Chromium run passed 11 checks, including text, password, email with autocomplete enabled, and contenteditable fixtures. WebSocket state contained only `type` and `focus`, and synthetic input reached the focused fields. The synthetic fixture sentinel was absent from daemon logs. CDP malformed and exception responses yielded `unavailable`. OS-managed autofill, physical Pi and mobile qualification were not exercised by these fixtures.

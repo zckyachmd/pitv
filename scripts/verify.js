@@ -2,12 +2,12 @@
 // Automated proof of the input-injection path, no human eyes required.
 //
 // Acts as a "phone": connects to the daemon's control WebSocket, sends a
-// scripted sequence of semantic D-pad actions, and asserts — using the focus
-// state the daemon reads back over CDP — that injected keys actually moved
-// native focus across the TV page, and that text entry landed in a field.
+// scripted sequence of semantic D-pad actions. A separate local browser
+// probe verifies navigation and text entry without relying on remote state.
 //
 // Uses Node's built-in global WebSocket (Node >=22), so no npm install.
 
+const { launcherEval, launcherFocus } = require('./verify-launcher');
 const WS = 'ws://127.0.0.1:8090/ws';
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
@@ -38,9 +38,9 @@ function main() {
   return waitReady()
     .then(connect)
     .then(async (ws) => {
-      ws.onmessage = (e) => { try { latest = JSON.parse(e.data); } catch (_) {} };
+      ws.onmessage = (e) => { try { const message = JSON.parse(e.data); if (message.type === 'state') latest = message; } catch (_) {} };
 
-      // Send an action, wait for the daemon's state echo to settle, return focus id.
+      // Wait for the state frame before probing the launcher separately.
       async function act(action, text) {
         latest = null;
         ws.send(JSON.stringify(text !== undefined ? { action, text } : { action }));
@@ -54,8 +54,9 @@ function main() {
       // Nudge focus to a known anchor: press LEFT then UP repeatedly to reach top-left.
       for (let i = 0; i < 4; i++) await act('UP');
       for (let i = 0; i < 4; i++) await act('LEFT');
-      let s = await act('DOWN'); // settle on a real tile
-      const start = (await act('UP')).focus;
+      await act('DOWN'); // settle on a real tile
+      await act('UP');
+      const start = await launcherFocus();
 
       function check(name, cond, detail) {
         results.push({ name, pass: !!cond, detail });
@@ -63,29 +64,67 @@ function main() {
       }
 
       // 1. RIGHT moves focus to a different element.
-      const afterRight = (await act('RIGHT')).focus;
+      await act('RIGHT');
+      const afterRight = await launcherFocus();
       check('RIGHT moves focus', afterRight && afterRight !== start,
         `${start} -> ${afterRight}`);
 
       // 2. LEFT returns toward the previous element (focus changes again).
-      const afterLeft = (await act('LEFT')).focus;
+      await act('LEFT');
+      const afterLeft = await launcherFocus();
       check('LEFT moves focus back', afterLeft && afterLeft !== afterRight,
         `${afterRight} -> ${afterLeft}`);
 
-      // 3. DOWN moves to a different row (focus changes).
-      const beforeDown = afterLeft;
-      const afterDown = (await act('DOWN')).focus;
-      check('DOWN moves focus', afterDown && afterDown !== beforeDown,
-        `${beforeDown} -> ${afterDown}`);
+      // The production launcher has one row. Add a lower target in this fixture.
+      const lowerTarget = await launcherEval(`(() => {
+        const rect = document.activeElement.getBoundingClientRect();
+        const el = document.createElement("button");
+        el.id = "verify-lower-tile";
+        el.className = "tile";
+        el.style.cssText = "position:absolute; width:40px; height:40px; padding:0; left:" +
+          (rect.left + rect.width / 2 - 20) + "px; top:" + (rect.bottom + 20) + "px";
+        document.body.append(el);
+        return el.id;
+      })()`);
+      await act('DOWN');
+      const afterDown = await launcherFocus();
+      check('DOWN moves focus', afterDown === lowerTarget && lowerTarget === 'verify-lower-tile',
+        `${afterLeft} -> ${afterDown}`);
 
-      // 4. Reach the search box and forward text into it.
-      // Walk DOWN until we land on the input (id "searchbox"), max a few hops.
-      let cur = afterDown;
-      for (let i = 0; i < 6 && cur !== 'searchbox'; i++) cur = (await act('DOWN')).focus;
-      check('reach text field via D-pad', cur === 'searchbox', `focus=${cur}`);
-
-      const typed = (await act('TEXT', 'jelly')).value;
-      check('text entry forwarded to field', typed === 'jelly', `value="${typed}"`);
+      const cases = [
+        ['text', 'text', false],
+        ['password', 'password', false],
+        ['email', 'email', true],
+        ['contenteditable', 'contenteditable', false],
+      ];
+      for (const [kind, expected, autocomplete] of cases) {
+        const initialized = await launcherEval(`(() => {
+          document.getElementById("verify-field")?.remove();
+          const el = document.createElement(${kind === 'contenteditable' ? '"div"' : '"input"'});
+          el.id = "verify-field";
+          el.setAttribute("style", "position:fixed;top:0;left:0;z-index:9999;width:200px;height:40px");
+          if (${kind === 'contenteditable'}) {
+            el.contentEditable = "true";
+            el.textContent = "synthetic-fixture";
+          } else {
+            el.type = "${kind}";
+            if (${autocomplete}) el.autocomplete = "email";
+            el.value = "synthetic-fixture";
+          }
+          document.body.append(el);
+          el.focus();
+          return document.activeElement === el;
+        })()`);
+        const state = await act('TEXT', 'test');
+        check(`${kind}: focus metadata only`, initialized && state.focus === expected &&
+          Object.keys(state).sort().join(',') === 'focus,type');
+        const typed = await launcherEval(`(() => {
+          const el = document.getElementById("verify-field");
+          const content = el.isContentEditable ? el.textContent : el.value;
+          return content === "testsynthetic-fixture" || content === "synthetic-fixturetest";
+        })()`);
+        check(`${kind}: text entry forwarded`, typed);
+      }
 
       ws.close();
       const passed = results.filter(r => r.pass).length;

@@ -11,6 +11,7 @@
 //
 // Node >=22 built-in WebSocket + fetch, so no npm install.
 
+const { launcherFocus } = require('./verify-launcher');
 const BASE = 'http://127.0.0.1:8090';
 const WS = 'ws://127.0.0.1:8090/ws';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -60,23 +61,24 @@ async function main() {
   await waitReady();
   const ws = await connectWS();
   let latest = null;
-  ws.onmessage = (e) => { try { latest = JSON.parse(e.data); } catch {} };
+  ws.onmessage = (e) => { try { const message = JSON.parse(e.data); if (message.type === 'state') latest = message; } catch {} };
 
-  // Send a semantic action; return the focus id the daemon echoes back.
+  // Send a semantic action and wait for the state frame.
   async function act(action, text) {
     latest = null;
     ws.send(JSON.stringify(text !== undefined ? { action, text } : { action }));
     for (let i = 0; i < 60 && latest === null; i++) await sleep(20);
     await sleep(30);
-    return (latest && latest.focus) || '';
+    return latest !== null;
   }
-  // After a recovery the WS stays up but focus may be "(recovering)"; retry until
-  // a real tile responds, proving input works end-to-end again.
+  // After recovery, prove separate inputs change the actual launcher focus.
   async function inputWorks() {
     for (let i = 0; i < 20; i++) {
-      const a = await act('RIGHT');
-      const b = await act('LEFT');
-      if (a && a !== '(recovering)' && a !== '(none)' && a.startsWith('app-')) return `${a}/${b}`;
+      try {
+        const right = await act('RIGHT') && await launcherFocus();
+        const left = await act('LEFT') && await launcherFocus();
+        if (right && left && right !== left) return `${right}/${left}`;
+      } catch {}
       await sleep(250);
     }
     return '';
