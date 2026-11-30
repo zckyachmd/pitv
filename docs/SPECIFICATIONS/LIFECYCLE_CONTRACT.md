@@ -1,0 +1,13 @@
+# Installation, update and recovery contract
+
+Target #34–#42, #61–#63. One shared operation lock/journal for install/update/uninstall/config/repair. No root daemon, no unrelated host changes.
+
+Install: verify independently trusted release signature/manifest and arch/version; supported OS matrix; free space; profile dedicated/shared; plan and explicit sensitive changes; snapshot original owned config hashes; stage dependencies/artifacts; service user and scoped permissions; register services; Doctor verifies; commit installed state distinct from ready. No dev toolchain on Pi. Resume or rollback on interruption. Manifest tracks created/modified resource, before/after hash, ownership and restore rules. Shared mode default avoids hostname, global DNS, boot and other services. Legacy migration #61 inventories upstream paths/services and state, preserves compatible profiles, explicit re-pair/retrust if incompatible, tests disposable clone; no unverified migration of credentials.
+
+Update: check release offline-safe; signed manifest incl arch/version/hash/compatibility/key ID; independent bootstrap key, rotation and revocation; explicit downgrade/rollback policy. Stage /opt/pitv/releases/version, snapshot compatible state, atomic current/previous switch; verify health, commit or rollback both binary and state; journal recovery across reboot; retain bounded valid releases. Reproducible CI, SBOM/provenance. Do not install old insecure release automatically merely because version exists. OS package changes separately scoped and not assumed atomically reversible.
+
+Uninstall: stop only PiTV, remove owned binaries/services/assets, restore owned unchanged system config or report conflict, retain browser/state/cert by default. Purge explicit and local. Never blindly autoremove or delete user/shared files. Storage: free-space checks, read-only detection, bounded cache/logs, safe owned cleanup, no unsupported microSD lifespan claims.
+
+Doctor stable finding codes, evidence, unknown/unsupported, readiness. Repair classify read-only, safe reversible, approval-required, manual; snapshot/apply/verify/rollback, bounded retries and cooldown; no arbitrary shell. Recovery local CLI when daemon/TLS/TV unavailable. Backup versioned, restricted, secret inclusion explicit protected opt-in.
+
+Test fresh/repeat/shared/migration, disk full, read-only, malformed state, invalid signature, interrupted checkpoints, failed health, rollback, purge and recovery. Power-cut simulations distinct from physical; real destructive tests only on disposable approved rig. 

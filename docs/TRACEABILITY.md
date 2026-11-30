@@ -1,0 +1,27 @@
+# Requirement traceability and evidence ledger
+
+All entries planned, not verified. Actual issue status on GitHub is authoritative. For each completed implementation, link PR, tests and sanitized evidence; #44 reviews every required v0.1 row. A later feature may not start before its admission gate.
+
+| PRD | Implementation issues | Validation owner / evidence |
+|---|---|---|
+| R01 Input/control | #9 #12 #17 #18 #19 #60 | #3 #44: latency, queue, replay, reset |
+| R02 Web remote | #20 #60 #69 | #69 #44: actual Safari/Chrome, gestures/reconnect |
+| R03 Launcher/design | #21 #22 #69 | #44: TV focus/offline and accessibility |
+| R04 TLS/auth | #4 #5 #13 #14 #15 #58 #59 #60 #65 | #69 #44: trust, pairing, role, revoke, origin |
+| R05 Chromium/resource | #23 #24 #63 | #3 #44: decoder, memory/CPU, storage, soak |
+| R06 Providers | #8 #43 | #44: actual capability matrix |
+| R07 Audio/display | #25 #26 #67 | #44: audible sound, hotplug and mode recovery |
+| R08 Config | #6 #27 #28 #57 | #62 #44: write/concurrency, state, rollback |
+| R09 Settings coverage | #28 #29 #30 #31 #32 #64 #66 #67 #68 | #69 #44: supported settings and role/confirmation |
+| R10 DNS/privacy | #29 #30 #31 #32 #66 | #44: strict/no downgrade, external filtering, rollback |
+| R11 CLI | #33 #38 #39 #41 #42 | #44: daemon-offline, JSON, dry-run |
+| R12 Lifecycle | #34 #35 #36 #37 #42 #56 #61 #62 #63 | #44: install/migration/signature/update/purge |
+| R13 Health/repair | #7 #38 #39 #40 #41 #57 #63 | #44: failure injection, bounds, no false readiness |
+| R14 Keyboard-free/recovery | #22 #42 #59 #65 | #69 #44: offline Home, fresh onboarding and recovery |
+| R15 Quality | #3 #10 #11 #44 #56 #62 | #44: CI, physical gate and upstream MIT |
+| v0.2 native | #45 #46 #47 | #47: actual iOS/Android Wi-Fi parity |
+| v0.3 BLE | #48 #49 #50 #51 | #51: BLE physical, failover/coexistence |
+| v1.0 | #70 | #70: final operational/support qualification |
+
+## Evidence record template
+Requirement/issue ID; commit/PR; test type (static/unit/integration/simulation/physical); environment and versions; procedure/commands; expected/actual; artifact or sanitized trace link; result PASS/FAIL/BLOCKED/NOT RUN; limitation; reviewer. No placeholder PASS. Physical tests cannot be replaced by mocks. Before closure, reconcile traceability and update docs with actual implemented behavior.
