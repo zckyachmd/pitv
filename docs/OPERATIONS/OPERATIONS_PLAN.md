@@ -15,3 +15,5 @@ Target documentation, not runnable instructions for unimplemented CLI. See [CLI 
 | Release support | #70 | supported matrix, limitations, security reporting and regression/upgrade docs |
 
 Use only owned resources and explicit approvals for destructive/global changes. No cloud requirement, plaintext fallback, broad shell interface or blind package cleanup. Never use the existing shared host as destructive test fixture. Each owner updates its runbook with verified commands, supported versions, expected output and error recovery before issue closure. Examples remain labeled proposed until implemented.
+
+v3: document selected runtime packages and per-provider route in platform/install runbooks; optional candidate engines must not be installed by default. Doctor distinguishes inactive Chromium from failed required backend. Test Home→web→Home cleanup, browser profile preservation, native media/fallback and safe recovery. #53/#75/#76/#77 and #44 own evidence; no new host authorization implied.
