@@ -112,7 +112,7 @@
       <h2>Jellyfin server</h2>
       <p class="lead">PiTV opens your server's web client on the TV (D-pad ready, hardware H.264).</p>
 
-      <div class="status" id="current">Current: <span class="muted">loading…</span></div>
+      <div class="status" id="current" role="status">Current: <span class="muted">loading…</span></div>
 
       <div class="section-label">Found on your network</div>
       <div class="discovered" id="discovered">
@@ -155,14 +155,20 @@
 
     // Load the currently-saved config and prefill the field.
     function loadConfig() {
-      fetch('/api/config').then(r => r.json()).then(c => {
+      return fetch('/api/config').then(async r => {
+        if (r.status === 503) {
+          $('current').replaceChildren('Configuration requires local recovery. Ask the appliance administrator to check the saved configuration.');
+          return;
+        }
+        if (!r.ok) throw new Error('configuration unavailable');
+        const c = await r.json();
         if (c && c.jellyfinUrl) {
           $('current').innerHTML = 'Current: <b>' + escapeHtml(c.jellyfinUrl) + '</b>';
           if (!urlEl.value) urlEl.value = c.jellyfinUrl;
         } else {
           $('current').innerHTML = 'Current: <span class="muted">not configured yet</span>';
         }
-      }).catch(() => {});
+      }).catch(() => $('current').replaceChildren('Current configuration unavailable.'));
     }
 
     // Scan the LAN for Jellyfin servers; render each as a pick-able button.

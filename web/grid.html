@@ -257,7 +257,9 @@
     });
 
     // ---- first-run nudge: badge + focus Settings until Jellyfin is set -----
-    fetch('/api/config').then(r => r.json()).then(function (c) {
+    fetch('/api/config').then(async function (r) {
+      if (!r.ok) return;
+      const c = await r.json();
       if (c && c.jellyfinUrl) return;
       const s = document.getElementById('app-settings');
       if (!s) return;

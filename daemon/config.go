@@ -12,12 +12,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -27,53 +28,6 @@ import (
 // Config is the persisted appliance configuration (currently just Jellyfin).
 type Config struct {
 	JellyfinURL string `json:"jellyfinUrl"`
-}
-
-// ConfigStore is a tiny thread-safe JSON file store.
-type ConfigStore struct {
-	path string
-	mu   sync.RWMutex
-	data Config
-}
-
-// NewConfigStore loads the config file if present (a missing/corrupt file just
-// starts empty — the Settings screen will prompt for setup).
-func NewConfigStore(path string) *ConfigStore {
-	cs := &ConfigStore{path: path}
-	if b, err := os.ReadFile(path); err == nil {
-		json.Unmarshal(b, &cs.data)
-	}
-	return cs
-}
-
-func (cs *ConfigStore) Get() Config {
-	cs.mu.RLock()
-	defer cs.mu.RUnlock()
-	return cs.data
-}
-
-// Set validates/normalizes the URL then atomically persists the config.
-func (cs *ConfigStore) Set(c Config) (Config, error) {
-	if c.JellyfinURL != "" {
-		norm, err := normalizeServerURL(c.JellyfinURL)
-		if err != nil {
-			return Config{}, err
-		}
-		c.JellyfinURL = norm
-	}
-	cs.mu.Lock()
-	defer cs.mu.Unlock()
-	cs.data = c
-	b, _ := json.MarshalIndent(c, "", "  ")
-	// Atomic write: temp + rename so a crash mid-write can't corrupt the file.
-	tmp := cs.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return Config{}, err
-	}
-	if err := os.Rename(tmp, cs.path); err != nil {
-		return Config{}, err
-	}
-	return c, nil
 }
 
 // normalizeServerURL parses a user-entered address, defaults the scheme to
@@ -241,16 +195,33 @@ func registerConfigRoutes(mux *http.ServeMux, cs *ConfigStore) {
 		}
 		switch r.Method {
 		case "GET":
-			writeJSON(w, 200, cs.Get())
-		case "POST":
-			var in Config
-			if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&in); err != nil {
-				http.Error(w, "bad json", http.StatusBadRequest)
+			config, recoveryErr := cs.snapshot()
+			if recoveryErr != nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": errConfigRecovery.Error()})
 				return
 			}
-			saved, err := cs.Set(in)
+			writeJSON(w, http.StatusOK, config)
+		case "POST":
+			var in struct {
+				JellyfinURL *string `json:"jellyfinUrl"`
+			}
+			decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
+			decoder.DisallowUnknownFields()
+			if err := decoder.Decode(&in); err != nil || in.JellyfinURL == nil || decoder.Decode(new(any)) != io.EOF {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expected a Jellyfin server URL"})
+				return
+			}
+			saved, err := cs.Set(Config{JellyfinURL: *in.JellyfinURL})
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
+				switch {
+				case errors.Is(err, errConfigRecovery):
+					writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": errConfigRecovery.Error()})
+				case errors.Is(err, errInvalidConfig):
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": errInvalidConfig.Error()})
+				default:
+					log.Printf("configuration write failed: %v", err)
+					writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not save configuration"})
+				}
 				return
 			}
 			writeJSON(w, 200, saved)
