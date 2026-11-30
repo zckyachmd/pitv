@@ -36,3 +36,6 @@ Pi 4B nominal 1GB, Linux reported 906 MiB. Snapshot: Chromium PSS 246.91 MiB, Sw
 
 ## Gate rule
 PRD budgets are provisional until measured. Record setup, version, sample count, raw sanitized evidence, pass/fail/blocked. No release or issue closure based solely on static review, simulation or a successful build. Any budget revision requires an ADR and rationale. Use physical TV/audio verification where required.
+
+## Refinement v2 — expanded qualification
+See [traceability](TRACEABILITY.md) and [benchmark protocol](PERFORMANCE/BENCHMARK_PROTOCOL.md) for evidence record, sample counts and timestamp methodology. Added explicit supported platform, browser versions, clock/identity, upstream migration, storage and durability test owners. #62 covers interrupted state writes/activation/power-loss simulations; physical destructive tests only on approved disposable hardware. #69 covers actual Safari/Chrome trust and accessibility. #44 requires all 55 other web tickets (including new #56–#69), #47 requires #44, #51 requires #47, #70 requires #51. Do not infer successful provider playback, audible sound or latency from headless tests. Report missing physical evidence BLOCKED or NOT RUN. No additional runtime test was conducted during refinement.
