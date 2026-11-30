@@ -26,3 +26,6 @@ PSS/SwapPSS from smaps_rollup, per-thread CPU using interval sampling (percent o
 | Soak | 24h supported workload, zero OOM, no sustained unbounded growth |
 
 Budget is provisional; require evidence-backed ADR and owner review for adjustments. Failure or unavailable hardware is BLOCKED, not PASS. Never weaken security to meet performance. Record results and raw sanitized traces in a versioned evidence location; do not expose credentials, IPs or input content.
+
+## Hybrid runtime comparative suite (v3)
+#53 before #75/#76/#22: same Pi, same display mode/refresh, OS and workload; compare existing Chromium launcher, viable independent launcher/toolkits, native media, WPE and Servo where buildable. Record candidate build/compatibility/DRM/security/license status; unavailable candidates explicit. Measure Home with no Chromium process, cold launch to interactive, time to Home, idle/peak PSS/SwapPSS/MemAvailable and CPU, 720p/1080p actual decode/frame drops/audio, input latency and repeated transitions. Record warm vs cold separately, process cleanup and retained browser profile. Include simultaneous transition peak, no orphan heavy engines, no OOM, 24h supported workload. Keep prior numerical budgets provisional; do not assert alternate engine is lighter without evidence. #44 validates integrated runtime and all original acceptance gates.
