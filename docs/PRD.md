@@ -1,0 +1,51 @@
+# PiTV — Product Requirements Document
+
+Status: owner-approved scope; implementation and hardware acceptance pending. Date: 2026-11-30.
+Tracking: [roadmap #2](https://github.com/zckyachmd/pitv/issues/2). See [system design](SYSTEM_DESIGN.md), [audit and qualification](AUDIT_AND_VALIDATION.md), [execution index](EXECUTION_PLAN.md).
+This is the fork's target specification, not a claim about existing upstream features.
+
+## Product
+A local, browser-based TV appliance for resource-constrained Linux devices. Primary supported hardware is Raspberry Pi 4B 1GB (ARM64 Raspberry Pi OS Lite); no requirement to buy larger RAM. User can install, control, configure, diagnose, repair, update and uninstall without compiling on the Pi. Normal TV use is keyboard-free after provisioning. Dedicated appliance is the qualification baseline; shared host is best-effort with explicit ownership boundaries.
+
+## Release scope
+| Release | Required | Excluded / admission |
+|---|---|---|
+| v0.1 web MVP | Go daemon, Chromium/labwc, low-latency web remote and native input, trusted HTTPS/WSS, launcher and complete operational settings, DNS/privacy, audio/display recovery, lifecycle CLI, Doctor/safe fixes, physical acceptance | No native mobile, BLE, custom browser, DNS server, cloud control |
+| v0.2 mobile MVP | React Native TypeScript iOS/Android development builds, secure LAN Wi-Fi, equivalent remote/config/health workflows, platform permission handling and physical tests | Admit only after v0.1 accepted; no BLE yet |
+| v0.3 BLE | BlueZ GATT, secure BLE sessions, shared identity/revocation, BLE preferred subject to measured performance, Wi-Fi fallback, no duplicate input | Admit only after v0.2 accepted |
+| v1.0 | Release qualification, supported device/provider matrix and operations docs | No guarantee for unsupported DRM/device spoofing |
+
+Optional post-MVP: BLE Wi-Fi provisioning, HDMI-CEC, native media runtime, alternate engine, flashable image. No microservices, external DB, Redis or Node runtime on Pi.
+
+## User journeys
+1. Obtain verified installer/ARM64 release; select dedicated/shared profile, see dry-run plan, install, establish trusted TLS, pair via physically displayed short-lived QR, use web remote.
+2. Navigate TV with D-pad and trackpad; Home remains available during provider failure; keyboard for login/search without exposing field contents; change sensitivity, key repeat, scrolling, volume and app.
+3. Configure TV or authenticated admin web settings; see effective value, capability, status, restart requirement; preview changes and confirm network/DNS/display/TLS before timeout.
+4. Diagnose failed audio/display, run safe repair, verify results, view actionable status; use local CLI even if daemon fails.
+5. Update signed release, verify readiness and rollback on failure; uninstall preserving data by default; explicit purge with confirmation.
+6. Recover after power loss, browser hang, lost controller, expired certificate or failed settings change using local admin/recovery path.
+
+## Functional requirements
+| ID | Requirement |
+|---|---|
+| R01 | Versioned Go control API; bounded input queue separate from slow control work; native uinput pointer/keyboard with CDP browser operations and safe fallback. |
+| R02 | Responsive web remote, low-latency gestures, haptic only when browser supports, cancellation/release, reconnect, input mode switching; PWA optional and must not cache secrets. |
+| R03 | Deterministic 10-foot launcher focus, offline Home, focus restoration, shared tokens, accessible web controls, reduced motion, provider states and recovery. |
+| R04 | HTTPS/WSS trusted certificate; private CA explicitly trusted out of band or custom publicly trusted cert; no warning bypass, no plaintext control, secure pairing and scoped authorization, expiry/rotation/revocation. |
+| R05 | Hardware-aware Chromium lifecycle, single active app, verified hardware decoding and measured profiles, no sandbox weakening. |
+| R06 | Unified provider catalog and launch pipeline; YouTube Leanback best-effort with standard fallback; report actual capabilities and DRM limitations. |
+| R07 | HDMI/ELD, kiosk-user audio session, sink selection, mute/volume/test sound, standby/hotplug recovery. |
+| R08 | Typed config schema, desired/effective state, versioned persistence, safe apply/verify/rollback, concurrency and migration. |
+| R09 | Settings: general (name/locale/timezone/startup), network (DHCP/static/Wi-Fi/Ethernet/mDNS), DNS (system/custom/filtering/DoH), display (resolution/refresh/scaling), audio (sink/volume/mute), input (sensitivity/repeat/scroll), applications (enable/reorder/favorites/validated custom entries), browser (supported codec/cache/UA policy), performance, security, appearance/accessibility, diagnostics, logs, system backup/update/restart. Unsupported capabilities explicitly disabled. |
+| R10 | DNS consumer only; browser vs device scope; presets/custom resolvers including external AdGuard/Pi-hole; strict encrypted mode cannot silently downgrade; connectivity test, confirm and rollback; DNS filtering does not guarantee YouTube ad removal. |
+| R11 | CLI install/uninstall/update/rollback/start/stop/restart/status/doctor/fix/config/backup/restore/benchmark/logs/support-bundle/version/help, on-demand; JSON output where appropriate, dry-run, actionable exit codes. |
+| R12 | Verified prebuilt ARM64 artifacts, installation ownership manifest, dedicated/shared profiles, idempotence, signed updates, staged activation, state rollback, explicit purge; no unrelated services or arbitrary shell from UI. |
+| R13 | Doctor checks actual readiness vs installation, safe repair plan and verification, bounded event-driven health monitor, cooldown/circuit breaker, sanitized support bundle, safe mode. |
+| R14 | Offline use of Home and local remote; keyboard-free initial pairing with local emergency recovery; maintain admin/controller distinction. |
+| R15 | Automated tests and physical hardware acceptance, measurable budgets, privacy-safe evidence, versioned documentation and upstream MIT notices. |
+
+## Nonfunctional budgets (proposed, pending baseline)
+Daemon idle PSS <=15 MiB; active <=30 MiB; health incremental <=5 MiB; system idle used <=450 MiB (define measurement); playback MemAvailable >=128 MiB in supported workloads. Remote-to-dispatch p95 <=15ms; input-to-visible p95 <=50ms, p99 <=100ms; pointer target 60Hz; no lost discrete inputs in defined normal test, duplicate clicks, stuck keys or OOM. Boot target <=30s; 24h stability. Record hardware, OS, browser, network, resolution, workload, sample size and percentiles. Any adjustment requires evidence/ADR; do not claim unsupported provider success.
+
+## Scope control
+Prioritize correctness, measurable latency and memory, security and maintainability over feature count. Preserve upstream license and history; do not rewrite Go without benchmark. Do not auto-modify global network, boot, unrelated services or purge data; approval and rollback boundaries apply. No insecure fallback. Release blocked until acceptance evidence exists.
