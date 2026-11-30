@@ -1,6 +1,10 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -12,21 +16,23 @@ import (
 	"time"
 )
 
-// Supervisor owns the Chromium lifecycle and guarantees the appliance invariants:
-//
-//   - Home ALWAYS returns to the launcher.
-//   - A crashed or hung browser recovers WITHOUT rebooting the Pi.
-//   - Recovery restores a working, navigable launcher.
-//
-// It detects three failure modes:
-//   1. process death   — Chromium exited (crash, OOM kill, segfault).
-//   2. renderer hang    — process alive but the page stopped answering CDP.
-//   3. off-launcher     — an app navigated away / crashed to about:blank.
-//
-// In the product this pairs with a systemd unit (Restart=on-failure) so the
-// daemon itself is also supervised; here the daemon owns the browser directly
-// so recovery is fully demonstrable on a dev box.
+const (
+	browserStopped uint32 = iota
+	browserRecovering
+	browserReady
+	browserFailed
+)
+
+const (
+	browserHealthInterval = 1500 * time.Millisecond
+	browserAttachTimeout  = 8 * time.Second
+	browserRetryLimit     = 3
+	browserRetryCooldown  = 30 * time.Second
+)
+
+// Supervisor owns Chromium lifecycle and restores the launcher when possible.
 type Supervisor struct {
+	ctx       context.Context
 	cdpHost   string
 	navScript string
 	launcher  string
@@ -39,10 +45,15 @@ type Supervisor struct {
 
 	mu         sync.Mutex
 	cmd        *exec.Cmd
+	chromeDone chan struct{}
 	alive      atomic.Bool
 	cur        atomic.Pointer[cdp]
-	recovering atomic.Bool
+	state      atomic.Uint32
 	recoveries atomic.Int32
+
+	recoveryMu sync.Mutex
+	retryAt    time.Time // recoveryMu guards retry state
+	failures   int
 
 	// Virtual trackpad cursor. Persists across page loads within a browser
 	// session; reset on (re)connect so a fresh page starts centered.
@@ -269,6 +280,11 @@ func (s *Supervisor) chromeArgs() []string {
 // launchChrome starts a new Chromium in its own process group (so we can kill
 // the whole tree cleanly) and installs a waiter that flips `alive`.
 func (s *Supervisor) launchChrome() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cmd != nil {
+		return errors.New("previous Chromium process was not cleaned up")
+	}
 	if s.profile == "" {
 		s.profile = "/tmp/pitv-managed-profile"
 		os.MkdirAll(s.profile, 0o755)
@@ -282,162 +298,278 @@ func (s *Supervisor) launchChrome() error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Stdout, cmd.Stderr = nil, nil
 	if f, ferr := os.Create("/var/lib/pitv/chrome-stderr.log"); ferr == nil { // DIAGNOSTIC: capture chromium output
+		defer f.Close()
 		cmd.Stdout, cmd.Stderr = f, f
 	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	s.mu.Lock()
 	s.cmd = cmd
-	s.mu.Unlock()
+	done := make(chan struct{})
+	s.chromeDone = done
 	s.alive.Store(true)
 	go func() {
 		cmd.Wait()
 		s.alive.Store(false)
+		close(done)
 	}()
 	return nil
 }
 
-func (s *Supervisor) killChrome() {
+func (s *Supervisor) killChrome() error {
 	s.mu.Lock()
-	cmd := s.cmd
-	s.mu.Unlock()
-	if cmd == nil || cmd.Process == nil {
-		return
+	defer s.mu.Unlock()
+	if s.cmd == nil {
+		return nil
 	}
 	// Kill the whole process group (Chromium spawns zygote/gpu/renderer kids).
-	syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	for i := 0; i < 50 && s.alive.Load(); i++ {
-		time.Sleep(20 * time.Millisecond)
+	if err := syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return err
+	}
+	select {
+	case <-s.chromeDone:
+		s.cmd = nil
+		return nil
+	case <-time.After(time.Second):
+		return errors.New("Chromium did not exit after termination")
 	}
 }
 
-// connect attaches CDP to the current browser, enables domains, and injects the
-// spatial-nav script (covering both the loaded page and all future documents).
-func (s *Supervisor) connect() (*cdp, error) {
-	c, err := dialCDP(s.cdpHost, s.urlHint)
+func pause(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+// connect publishes nothing until Chromium accepts Home and the renderer responds.
+func (s *Supervisor) connect(ctx context.Context) (*cdp, error) {
+	c, err := dialCDP(ctx, s.cdpHost, s.urlHint)
 	if err != nil {
 		return nil, err
 	}
-	c.call("Page.enable", nil)
-	c.call("Runtime.enable", nil)
-	c.call("DOM.enable", nil)
-	c.call("Media.enable", nil) // stream real codec/decoder/hw-vs-sw player props
-	if err := c.inject(s.navScript); err != nil {
-		log.Printf("inject warning: %v", err)
+	if err := s.prepareLauncher(ctx, c); err != nil {
+		c.conn.Close()
+		return nil, err
 	}
-	// Capture the real UA once (fresh session has no override yet) so we can
-	// restore it and never leak a TV/DRM User-Agent between apps.
-	if ua := c.userAgent(); ua != "" {
-		s.curMu.Lock()
-		s.defaultUA = ua
-		s.curMu.Unlock()
-	}
-	// Always (re)load the launcher now that CDP is attached and the HTTP server
-	// is up. Chromium's initial launch-arg navigation can race the listener and
-	// land on an error page; this forces a clean load. Retry briefly.
-	for i := 0; i < 5; i++ {
-		if err := c.navigate(s.launcher); err == nil {
-			break
-		}
-		time.Sleep(400 * time.Millisecond)
-	}
-	s.resetCursor() // new page → re-learn viewport + re-center on next trackpad use
-	s.curMu.Lock()
-	s.h264ScriptID = "" // fresh CDP session: any prior filter registration is gone
-	s.curMu.Unlock()
 	return c, nil
 }
 
-func (s *Supervisor) start() {
-	if s.managed {
-		if err := s.launchChrome(); err != nil {
-			log.Fatalf("launch chrome: %v", err)
+func (s *Supervisor) prepareLauncher(ctx context.Context, c *cdp) error {
+	if _, err := c.callContext(ctx, "Page.enable", nil); err != nil {
+		return err
+	}
+	if _, err := c.callContext(ctx, "Runtime.enable", nil); err != nil {
+		return err
+	}
+	if _, err := c.callContext(ctx, "DOM.enable", nil); err != nil {
+		return err
+	}
+	c.callContext(ctx, "Media.enable", nil) // optional on older Chromium builds
+	raw, err := c.callContext(ctx, "Page.addScriptToEvaluateOnNewDocument", map[string]interface{}{"source": s.navScript})
+	if err != nil {
+		return err
+	}
+	var script struct {
+		Identifier string
+	}
+	if json.Unmarshal(raw, &script) != nil || script.Identifier == "" {
+		return errors.New("Chromium did not install launcher navigation")
+	}
+
+	s.curMu.Lock()
+	ua := s.defaultUA
+	s.curMu.Unlock()
+	if ua != "" {
+		if _, err := c.callContext(ctx, "Emulation.setUserAgentOverride", map[string]interface{}{"userAgent": ua}); err != nil {
+			return err
 		}
 	}
-	c, err := s.connect()
-	if err != nil {
-		log.Fatalf("cdp connect: %v", err)
+	for {
+		err := navigateHome(ctx, c, s.launcher)
+		if err == nil {
+			break
+		}
+		if pause(ctx, 400*time.Millisecond) != nil {
+			return fmt.Errorf("load launcher: %w", err)
+		}
 	}
-	s.cur.Store(c)
-	log.Printf("CDP connected to %s, spatialnav injected", s.cdpHost)
-	go s.healthLoop()
+
+	launcher, _ := json.Marshal(s.launcher)
+	for {
+		raw, err = c.callContext(ctx, "Runtime.evaluate", map[string]interface{}{
+			"expression": "location.href === new URL(" + string(launcher) + ").href" +
+				" && document.readyState !== 'loading' && window.__pitvNav === true ? navigator.userAgent : ''",
+			"returnByValue": true,
+		})
+		if err != nil {
+			return err
+		}
+		var result struct {
+			Result struct{ Value string }
+		}
+		if json.Unmarshal(raw, &result) == nil && result.Result.Value != "" {
+			ua = result.Result.Value
+			break
+		}
+		if pause(ctx, 100*time.Millisecond) != nil {
+			return errors.New("launcher renderer did not answer")
+		}
+	}
+	s.curMu.Lock()
+	s.defaultUA = ua
+	s.h264ScriptID = ""
+	s.curMu.Unlock()
+	s.resetCursor()
+	return ctx.Err()
 }
 
-// healthLoop is the watchdog: every tick it checks for process death and pings
-// the renderer. Consecutive ping failures (a hang) trigger recovery, because
-// systemd's Restart= only catches death, never a wedged main thread.
-func (s *Supervisor) healthLoop() {
-	const interval = 1500 * time.Millisecond
-	fails := 0
-	for {
-		time.Sleep(interval)
-		if s.recovering.Load() {
-			continue
+func navigateHome(ctx context.Context, c *cdp, url string) error {
+	raw, err := c.callContext(ctx, "Page.navigate", map[string]interface{}{"url": url})
+	if err != nil {
+		return err
+	}
+	var result struct {
+		FrameID   string `json:"frameId"`
+		ErrorText string `json:"errorText"`
+	}
+	if json.Unmarshal(raw, &result) != nil || result.FrameID == "" || result.ErrorText != "" {
+		return errors.New("Chromium rejected launcher navigation")
+	}
+	return nil
+}
+
+func (s *Supervisor) start() {
+	defer func() {
+		s.recoveryMu.Lock()
+		defer s.recoveryMu.Unlock()
+		if c := s.cur.Swap(nil); c != nil {
+			c.conn.Close()
 		}
-		if s.managed && !s.alive.Load() {
-			s.recover("chrome process exited")
-			fails = 0
+		if err := s.killChrome(); err != nil {
+			log.Printf("Chromium shutdown: %v", err)
+		}
+		s.state.Store(browserStopped)
+	}()
+	s.recover(nil, "startup", false)
+	s.healthLoop()
+}
+
+func (s *Supervisor) healthLoop() {
+	fails := 0
+	for pause(s.ctx, browserHealthInterval) == nil {
+		if s.state.Load() == browserRecovering {
 			continue
 		}
 		c := s.cur.Load()
-		if c == nil {
-			continue
-		}
-		if err := c.ping(); err != nil {
+		switch {
+		case s.managed && !s.alive.Load():
+			s.recover(c, "chrome process exited", true)
+			fails = 0
+		case c == nil:
+			s.recover(nil, "CDP unavailable", false)
+			fails = 0
+		case c.ping(s.ctx) != nil:
 			fails++
 			if fails >= 2 {
-				s.recover("renderer unresponsive (hang)")
+				s.recover(c, "renderer unresponsive", true)
 				fails = 0
 			}
-		} else {
+		default:
 			fails = 0
 		}
 	}
 }
 
-// recover performs a single-flight browser recovery: kill (managed), relaunch,
-// reattach CDP, and land back on the launcher.
-func (s *Supervisor) recover(reason string) {
-	if !s.recovering.CompareAndSwap(false, true) {
+// recover ignores observations made before another attempt installed a new connection.
+func (s *Supervisor) recover(failed *cdp, reason string, restart bool) {
+	if !s.recoveryMu.TryLock() {
 		return
 	}
-	defer s.recovering.Store(false)
-	log.Printf("RECOVER: %s", reason)
-	s.cur.Store(nil)
+	defer s.recoveryMu.Unlock()
+	if s.ctx.Err() != nil || s.cur.Load() != failed || time.Now().Before(s.retryAt) {
+		return
+	}
 
-	if s.managed {
-		s.killChrome()
+	previous := s.state.Swap(browserRecovering)
+	log.Printf("RECOVER: %s", reason)
+	if failed != nil {
+		s.cur.Store(nil)
+		failed.conn.Close()
+	}
+
+	ctx, cancel := context.WithTimeout(s.ctx, browserAttachTimeout)
+	defer cancel()
+	if s.managed && (restart || !s.alive.Load() || s.failures == 1) {
+		if err := s.killChrome(); err != nil {
+			s.recordRecoveryFailure(err)
+			return
+		}
+		if ctx.Err() != nil {
+			s.state.Store(browserStopped)
+			return
+		}
 		if err := s.launchChrome(); err != nil {
-			log.Printf("recover relaunch failed: %v", err)
+			s.recordRecoveryFailure(err)
 			return
 		}
 	}
-	c, err := s.connect()
+	c, err := s.connect(ctx)
 	if err != nil {
-		log.Printf("recover reconnect failed: %v", err)
+		s.recordRecoveryFailure(err)
 		return
 	}
-	// connect() already navigates to the launcher.
+	if s.ctx.Err() != nil || (s.managed && !s.alive.Load()) {
+		c.conn.Close()
+		s.recordRecoveryFailure(errors.New("Chromium exited before readiness"))
+		return
+	}
+	s.failures = 0
+	s.retryAt = time.Time{}
 	s.cur.Store(c)
-	s.recoveries.Add(1)
-	log.Printf("RECOVER: complete (total recoveries=%d)", s.recoveries.Load())
+	s.state.Store(browserReady)
+	if previous != browserStopped {
+		log.Printf("RECOVER: complete (total recoveries=%d)", s.recoveries.Add(1))
+	} else {
+		log.Print("CDP connected, launcher navigation ready")
+	}
 }
 
-// home enforces the Home invariant. Normal path: navigate over CDP. If CDP is
-// gone or won't answer, escalate to a full recovery (which also lands on Home).
+func (s *Supervisor) recordRecoveryFailure(err error) {
+	if s.ctx.Err() != nil {
+		s.state.Store(browserStopped)
+		return
+	}
+	s.failures++
+	if s.failures >= browserRetryLimit {
+		s.failures = 0
+		s.retryAt = time.Now().Add(browserRetryCooldown)
+		log.Printf("Chromium unavailable: %v. Check kiosk Chromium/CDP configuration; retrying after %s", err, browserRetryCooldown)
+	} else {
+		delay := browserHealthInterval << (s.failures - 1)
+		s.retryAt = time.Now().Add(delay)
+		log.Printf("Chromium unavailable: %v. Retrying after %s", err, delay)
+	}
+	s.state.Store(browserFailed)
+}
+
+// home navigates normally and requests recovery when CDP cannot return to Home.
 func (s *Supervisor) home() {
 	c := s.cur.Load()
 	if c == nil {
-		s.recover("home while recovering")
+		s.recover(nil, "home while CDP unavailable", false)
 		return
 	}
-	s.applyUA(c, "") // clear any TV/DRM UA override so the launcher + next app are clean
-	if err := c.navigate(s.launcher); err != nil {
-		s.recover("home navigate failed")
+	s.applyUA(c, "")
+	if err := navigateHome(s.ctx, c, s.launcher); err != nil {
+		s.recover(c, "home navigation failed", true)
 		return
 	}
-	s.pushInput("dpad") // the launcher is D-pad-driven
+	s.pushInput("dpad")
 }
 
 // registerDebug wires up LOCAL-ONLY fault-injection hooks used by the automated
@@ -470,7 +602,7 @@ func (s *Supervisor) registerDebug(mux *http.ServeMux) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"alive":` + strconv.FormatBool(s.alive.Load()) +
-			`,"recovering":` + strconv.FormatBool(s.recovering.Load()) +
+			`,"recovering":` + strconv.FormatBool(s.state.Load() == browserRecovering) +
 			`,"recoveries":` + strconv.Itoa(int(s.recoveries.Load())) +
 			`,"url":"` + jsonEscape(url) + `","focus":"` + jsonEscape(focus) + `"}`))
 	})

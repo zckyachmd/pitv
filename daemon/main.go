@@ -2,33 +2,34 @@
 //
 // Vertical slice being proven:
 //
-//   phone (browser) --WS /ws--> daemon --CDP 127.0.0.1:9222--> Chromium
+//	phone (browser) --WS /ws--> daemon --CDP 127.0.0.1:9222--> Chromium
 //
 // The daemon:
-//   1. Serves the phone controller UI and the TV test page over HTTP.
-//   2. Connects to Chromium's DevTools Protocol on LOOPBACK ONLY.
-//   3. Injects spatialnav.js so an otherwise un-navigable page responds to arrows.
-//   4. Receives semantic actions ({"action":"RIGHT"} etc.) from phones and
-//      translates them to Input.dispatchKeyEvent — never exposing CDP to the LAN.
-//   5. Reports the focused element's editing capability over CDP.
+//  1. Serves the phone controller UI and the TV test page over HTTP.
+//  2. Connects to Chromium's DevTools Protocol on LOOPBACK ONLY.
+//  3. Injects spatialnav.js so an otherwise un-navigable page responds to arrows.
+//  4. Receives semantic actions ({"action":"RIGHT"} etc.) from phones and
+//     translates them to Input.dispatchKeyEvent — never exposing CDP to the LAN.
+//  5. Reports the focused element's editing capability over CDP.
 package main
 
 import (
-	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"flag"
-	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -61,7 +62,7 @@ type cdp struct {
 	conn   *websocket.Conn
 	mu     sync.Mutex
 	id     int
-	seq    chan int
+	done   chan struct{}
 	pend   map[int]chan json.RawMessage
 	pendMu sync.Mutex
 
@@ -82,61 +83,8 @@ type cdpMessage struct {
 	} `json:"error,omitempty"`
 }
 
-// discoverPageWS polls the CDP HTTP endpoint until Chromium is up and returns
-// the WebSocket debugger URL of a "page" target — preferring one whose URL
-// contains hint (so we attach to the launcher, not an about:blank sibling).
-func discoverPageWS(host, hint string) (string, error) {
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		resp, err := http.Get("http://" + host + "/json/list")
-		if err == nil {
-			body, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
-			var targets []struct {
-				Type                 string `json:"type"`
-				URL                  string `json:"url"`
-				WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
-			}
-			if json.Unmarshal(body, &targets) == nil {
-				var fallback string
-				for _, t := range targets {
-					if t.Type != "page" || t.WebSocketDebuggerURL == "" {
-						continue
-					}
-					if hint != "" && bytes.Contains([]byte(t.URL), []byte(hint)) {
-						return t.WebSocketDebuggerURL, nil
-					}
-					if fallback == "" {
-						fallback = t.WebSocketDebuggerURL
-					}
-				}
-				if fallback != "" {
-					return fallback, nil
-				}
-			}
-		}
-		if time.Now().After(deadline) {
-			return "", fmt.Errorf("no page target on %s within timeout", host)
-		}
-		time.Sleep(300 * time.Millisecond)
-	}
-}
-
-func dialCDP(host, hint string) (*cdp, error) {
-	wsURL, err := discoverPageWS(host, hint)
-	if err != nil {
-		return nil, err
-	}
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	c := &cdp{conn: conn, pend: make(map[int]chan json.RawMessage), mediaProps: map[string]map[string]string{}}
-	go c.readLoop()
-	return c, nil
-}
-
 func (c *cdp) readLoop() {
+	defer close(c.done)
 	for {
 		_, data, err := c.conn.ReadMessage()
 		if err != nil {
@@ -215,45 +163,6 @@ func (c *cdp) mediaSnapshot() map[string]map[string]string {
 	return out
 }
 
-func (c *cdp) call(method string, params interface{}) (json.RawMessage, error) {
-	c.mu.Lock()
-	c.id++
-	id := c.id
-	msg := cdpMessage{ID: id, Method: method, Params: params}
-	ch := make(chan json.RawMessage, 1)
-	c.pendMu.Lock()
-	c.pend[id] = ch
-	c.pendMu.Unlock()
-	err := c.conn.WriteJSON(msg)
-	c.mu.Unlock()
-	if err != nil {
-		return nil, err
-	}
-	select {
-	case res := <-ch:
-		return res, nil
-	case <-time.After(3 * time.Second):
-		c.pendMu.Lock()
-		delete(c.pend, id)
-		c.pendMu.Unlock()
-		return nil, fmt.Errorf("cdp call %s timed out", method)
-	}
-}
-
-// sendAsync writes a CDP command without waiting for its reply. Used for the
-// high-frequency mouse-move/scroll path: blocking on each reply would serialize
-// the input stream against Chromium's round-trip and stall the daemon's WS read
-// loop, which shows up as jumpy pointer motion. The reply still arrives and is
-// harmlessly dropped by readLoop (no pending channel registered for this id).
-func (c *cdp) sendAsync(method string, params interface{}) error {
-	c.mu.Lock()
-	c.id++
-	msg := cdpMessage{ID: c.id, Method: method, Params: params}
-	err := c.conn.WriteJSON(msg)
-	c.mu.Unlock()
-	return err
-}
-
 // ---- input model ----------------------------------------------------------
 
 type keySpec struct {
@@ -273,8 +182,8 @@ var actionKeys = map[string]keySpec{
 
 func (c *cdp) sendKey(k keySpec) error {
 	base := map[string]interface{}{
-		"key":                  k.Key,
-		"code":                 k.Code,
+		"key":                   k.Key,
+		"code":                  k.Code,
 		"windowsVirtualKeyCode": k.VK,
 		"nativeVirtualKeyCode":  k.VK,
 	}
@@ -340,24 +249,6 @@ func (c *cdp) setUA(ua string) error {
 	return err
 }
 
-// userAgent reads the page's current navigator.userAgent (captured once at
-// connect as the default, so we can restore it and never leak a TV/DRM UA).
-func (c *cdp) userAgent() string {
-	res, err := c.call("Runtime.evaluate", map[string]interface{}{
-		"expression": "navigator.userAgent", "returnByValue": true,
-	})
-	if err != nil {
-		return ""
-	}
-	var r struct {
-		Result struct {
-			Value string `json:"value"`
-		} `json:"result"`
-	}
-	json.Unmarshal(res, &r)
-	return r.Result.Value
-}
-
 // viewport reports the page's inner width/height (cursor clamp bounds). Returns
 // 0,0 on failure so the caller can fall back to a default.
 func (c *cdp) viewport() (float64, float64) {
@@ -379,21 +270,6 @@ func (c *cdp) viewport() (float64, float64) {
 		return a[0], a[1]
 	}
 	return 0, 0
-}
-
-// ping is the liveness probe: a trivial eval that must round-trip through the
-// renderer's main thread. If the page is hung, this times out inside call().
-func (c *cdp) ping() error {
-	res, err := c.call("Runtime.evaluate", map[string]interface{}{
-		"expression": "1+1", "returnByValue": true,
-	})
-	if err != nil {
-		return err
-	}
-	if bytes.Contains(res, []byte("__error")) {
-		return fmt.Errorf("eval error")
-	}
-	return nil
 }
 
 // currentURL reports location.href (used by the /debug/status probe).
@@ -456,16 +332,6 @@ func decodeFocusState(res json.RawMessage) string {
 	}
 }
 
-func (c *cdp) inject(script string) error {
-	if _, err := c.call("Page.addScriptToEvaluateOnNewDocument",
-		map[string]interface{}{"source": script}); err != nil {
-		return err
-	}
-	// Also run once for the already-loaded page.
-	_, err := c.call("Runtime.evaluate", map[string]interface{}{"expression": script})
-	return err
-}
-
 // addScript registers a document-start script and returns its identifier so it
 // can be removed later. Unlike inject(), it does NOT eval on the current page —
 // the codec filter must run BEFORE the page's own scripts, i.e. on the next
@@ -516,8 +382,8 @@ func (c *cdp) playbackQuality() string {
 type wsIn struct {
 	Type   string `json:"type"`             // "auth" | "cmd" | "pong"
 	Device string `json:"device,omitempty"` // deviceId (auth)
-	Sig    string `json:"sig,omitempty"`     // base64url ECDSA r||s
-	Seq    int64  `json:"seq,omitempty"`     // monotonic per session (cmd)
+	Sig    string `json:"sig,omitempty"`    // base64url ECDSA r||s
+	Seq    int64  `json:"seq,omitempty"`    // monotonic per session (cmd)
 	Action string `json:"action,omitempty"`
 	Text   string `json:"text,omitempty"`
 }
@@ -767,7 +633,9 @@ func registerAuthRoutes(mux *http.ServeMux, auth *Auth) {
 			http.Error(w, "rate", 429)
 			return
 		}
-		var body struct{ EnrollID string `json:"enrollId"` }
+		var body struct {
+			EnrollID string `json:"enrollId"`
+		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
 			http.Error(w, "bad json", 400)
 			return
@@ -906,7 +774,9 @@ func registerAuthRoutes(mux *http.ServeMux, auth *Auth) {
 			http.Error(w, "loopback only", 403)
 			return
 		}
-		var body struct{ DeviceID string `json:"deviceId"` }
+		var body struct {
+			DeviceID string `json:"deviceId"`
+		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
 			http.Error(w, "bad json", 400)
 			return
@@ -1087,7 +957,10 @@ func main() {
 	// Codec filter is optional: absent file just means no H.264 forcing.
 	h264Script, _ := os.ReadFile(filepath.Join(*webDir, "h264ify.js"))
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	sup := &Supervisor{
+		ctx:        ctx,
 		cdpHost:    *cdpHost,
 		navScript:  string(navScript),
 		h264Script: string(h264Script),
@@ -1115,7 +988,7 @@ func main() {
 			return
 		}
 		if sup.cur.Load() == nil {
-			w.WriteHeader(503)
+			http.Error(w, "Chromium unavailable. Check PiTV service logs.", http.StatusServiceUnavailable)
 			return
 		}
 		io.WriteString(w, "ready")
@@ -1167,10 +1040,9 @@ func main() {
 	}
 	mux.Handle("/", http.FileServer(http.Dir(*webDir)))
 
-	// Start the supervisor (launches Chromium in managed mode, then connects
-	// CDP and begins the health/recovery loop). HTTP serving starts immediately.
-	go sup.start()
-
+	server := &http.Server{Addr: *httpAddr, Handler: mux}
+	serve := server.ListenAndServe
+	var local *http.Server
 	if *useTLS {
 		certPEM, keyPEM, err := genOrLoadCert(*certPath, *keyPath)
 		if err != nil {
@@ -1183,18 +1055,41 @@ func main() {
 		// Loopback plain HTTP for the TV-side kiosk browser: 127.0.0.1 is already
 		// a secure context (no WebCrypto needed there), and this sidesteps the
 		// self-signed-cert handshake the local browser won't complete. NOT on LAN.
-		loopback := "127.0.0.1" + portSuffix(*httpAddr)
-		go func() {
-			log.Printf("loopback HTTP (TV browser) on %s", loopback)
-			log.Fatal(http.ListenAndServe(loopback, mux))
-		}()
+		local = &http.Server{Addr: "127.0.0.1" + portSuffix(*httpAddr), Handler: mux}
+		log.Printf("loopback HTTP (TV browser) on %s", local.Addr)
 		// TLS on the LAN for phones (WebCrypto secure context + confidentiality).
-		srv := &http.Server{Addr: *httpsAddr, Handler: mux, TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}}}
+		server.Addr = *httpsAddr
+		server.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}}
+		serve = func() error { return server.ListenAndServeTLS("", "") }
 		log.Printf("self-signed TLS (phones) on %s — accept cert once. SANs: local IPs + pitv.local", *httpsAddr)
-		log.Fatal(srv.ListenAndServeTLS("", ""))
+	} else {
+		log.Printf("PiTV daemon: http+ws on %s, serving %s/ (managed=%v)", *httpAddr, *webDir, *launchFlag)
 	}
-	log.Printf("PiTV daemon: http+ws on %s, serving %s/ (managed=%v)", *httpAddr, *webDir, *launchFlag)
-	log.Fatal(http.ListenAndServe(*httpAddr, mux))
+
+	listenErr := make(chan error, 2)
+	if local != nil {
+		go func() { listenErr <- local.ListenAndServe() }()
+	}
+	go func() { listenErr <- serve() }()
+	supervisorDone := make(chan struct{})
+	go func() {
+		defer close(supervisorDone)
+		sup.start()
+	}()
+	var serverErr error
+	select {
+	case <-ctx.Done():
+	case serverErr = <-listenErr:
+	}
+	stop()
+	server.Close()
+	if local != nil {
+		local.Close()
+	}
+	<-supervisorDone
+	if serverErr != nil {
+		log.Fatal(serverErr)
+	}
 }
 
 // portSuffix returns the ":port" part of a listen address (":8090" -> ":8090",
