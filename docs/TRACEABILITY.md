@@ -6,10 +6,10 @@ Actual issue status on GitHub is authoritative. For each completed implementatio
 |---|---|---|
 | R01 Input/control | #9 #12 #17 #18 #19 #60 | #3 #44: latency, queue, replay, reset |
 | R02 Web remote | #20 #60 #69 | #69 #44: actual Safari/Chrome, gestures/reconnect |
-| R03 Launcher/design | #21 #22 #69 | #44: TV focus/offline and accessibility |
+| R03 Launcher/design | #21 #22 #53 #75 #76 #69 | #44: TV focus/offline and accessibility |
 | R04 TLS/auth | #4 #5 #13 #14 #15 #58 #59 #60 #65 | #4 host evidence below. #69 #44: trust, pairing, role, revoke, origin |
-| R05 Chromium/resource | #23 #24 #63 | #3 #44: decoder, memory/CPU, storage, soak |
-| R06 Providers | #8 #43 | #44: actual capability matrix |
+| R05 Hybrid runtime/resource | #53 #75 #76 #23 #24 #63 #77 | #3 #44: decoder, memory/CPU, storage, soak |
+| R06 Providers | #8 #43 #75 #77 | #44: actual capability matrix |
 | R07 Audio/display | #25 #26 #67 | #44: audible sound, hotplug and mode recovery |
 | R08 Config | #6 #27 #28 #57 | #62 #44: write/concurrency, state, rollback |
 | R09 Settings coverage | #28 #29 #30 #31 #32 #64 #66 #67 #68 | #69 #44: supported settings and role/confirmation |
@@ -29,3 +29,10 @@ Requirement/issue ID; commit/PR; test type (static/unit/integration/simulation/p
 ## Recorded implementation evidence
 
 - R04 / [#4](https://github.com/zckyachmd/pitv/issues/4) — Go decoder unit tests, race run, vet and Linux ARM64 cross-build passed on macOS ARM64. A loopback-only headless Chromium run passed 11 checks, including text, password, email with autocomplete enabled, and contenteditable fixtures. WebSocket state contained only `type` and `focus`, and synthetic input reached the focused fields. The synthetic fixture sentinel was absent from daemon logs. CDP malformed and exception responses yielded `unavailable`. OS-managed autofill, physical Pi and mobile qualification were not exercised by these fixtures. [PR #71](https://github.com/zckyachmd/pitv/pull/71)
+
+## Integrated implementation checkpoint (v3)
+- #4 PR #71 / 81f7ca3c: privacy capability-only response, host regression reported PASS; Pi/mobile and OS autofill pending. Ensure API docs match.
+- #5 PR #74 / 1625bd21: auth persistence, revocation and fault tests reported PASS; physical interruption and marker failure recovery pending.
+- #6 PR #73 / 0c1ff835: Jellyfin config persistence and fixtures reported PASS; physical interruption pending; full OS config engine remains #27.
+- #7 PR #72 / a08b2da2: browser recovery host tests reported PASS; Pi timing pending; reuse supervisor recovery in #76.
+All four merged into main but issues remain open. These are PR-reported results, not independently reproduced here. [Execution checkpoint](EXECUTION_STATE.md). #44 now covers 60 web tickets; verify Home without Chromium, native/web transition, route isolation, profile recovery and native-media feasibility/fallback. Link actual test evidence when available.
