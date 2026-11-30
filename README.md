@@ -1,5 +1,9 @@
 # PiTV
 
+> **Fork development status:** PiTV's next release targets Raspberry Pi 4B 1GB, with a secure, low-latency web MVP before native mobile Wi-Fi and BLE. The following upstream description is historical baseline, not proof of qualification on the 1GB target.
+>
+> Start with the [PRD](docs/PRD.md), [target system design](docs/SYSTEM_DESIGN.md), [audit and validation plan](docs/AUDIT_AND_VALIDATION.md), [execution plan and linked tickets](docs/EXECUTION_PLAN.md), and [roadmap #2](https://github.com/zckyachmd/pitv/issues/2). See [engineering instructions](AGENTS.md) before implementation.
+
 **A phone-controlled TV appliance for the Raspberry Pi.** Flash it, plug it into
 your TV, and drive a real 10-foot launcher with your phone as the remote — an
 open, self-hosted alternative to Google TV / Fire TV, with no accounts, no cloud,
