@@ -2,6 +2,8 @@
 
 > **Fork development status:** PiTV's next release targets Raspberry Pi 4B 1GB, with a secure, low-latency web MVP before native mobile Wi-Fi and BLE. The following upstream description is historical baseline, not proof of qualification on the 1GB target.
 >
+> Roadmap v3 targets a browser-independent default TV launcher with on-demand compatible web providers and qualified native media. See [hybrid runtime contract](docs/ARCHITECTURE/RUNTIME_ROUTING.md) and [execution checkpoint](docs/EXECUTION_STATE.md). This is target scope, not implemented/qualified functionality.
+>
 > Start with the [PRD](docs/PRD.md), [target system design](docs/SYSTEM_DESIGN.md), [audit and validation plan](docs/AUDIT_AND_VALIDATION.md), [execution plan and linked tickets](docs/EXECUTION_PLAN.md), [requirement traceability](docs/TRACEABILITY.md), [benchmark protocol](docs/PERFORMANCE/BENCHMARK_PROTOCOL.md), and [roadmap #2](https://github.com/zckyachmd/pitv/issues/2). See [engineering instructions](AGENTS.md) before implementation.
 
 **A phone-controlled TV appliance for the Raspberry Pi.** Flash it, plug it into
