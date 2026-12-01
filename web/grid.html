@@ -300,9 +300,10 @@
     let onboardOpen = false, lastPairUrl = '', baseCount = null;
 
     qrImg.addEventListener('error', function () {
-      // qrencode missing → fall back to the URL so the phone can open it by hand.
+      // Never put the enrollment secret on screen or in the image request URL.
       qrImg.style.display = 'none';
-      if (lastPairUrl) { qrFallback.textContent = lastPairUrl; qrFallback.style.display = 'block'; }
+      qrFallback.textContent = 'QR unavailable. Check PiTV’s pairing service.';
+      qrFallback.style.display = 'block';
     });
 
     function pollPair() {
@@ -318,7 +319,7 @@
           if (s.pairUrl && s.pairUrl !== lastPairUrl) {
             lastPairUrl = s.pairUrl;
             qrImg.style.display = 'block'; qrFallback.style.display = 'none';
-            qrImg.src = '/api/pair/qr.png?u=' + encodeURIComponent(s.pairUrl);
+            qrImg.src = '/api/pair/qr.png';
           }
         } else if (onboardOpen) {
           // Pairing closed. If a new device appeared, celebrate then reveal the
