@@ -96,11 +96,13 @@ scenarios, not simulated or physical test results.
 | Conflicting runtime completion | generation 8 starts; generation 9 becomes active; late generation 8 failure arrives | runtime remains generation 9 state; record a stale-event reason | Older operation cannot stop or overwrite the active runtime |
 | Equal-order conflict | same domain and sequence has incompatible `to` states | retain last accepted state and emit `event_conflict`; readiness cannot improve | No arbitrary last-writer-wins behavior |
 
-The state kernel tests event ordering, duplicates, stale boot/generation,
-conflicts, unknown capabilities and readiness precedence. The nine operational
-fixtures still need to run through their owning lifecycle/runtime adapters, and
-status read-back in TV, web and CLI is not yet implemented. No hardware-ready
-inference from mocks.
+The state kernel has unit-level simulated fixtures for disconnected HDMI,
+unavailable audio, invalid clock/certificate, hung-provider recovery to Home,
+update rollback, reboot to unknown hardware state, stale generations and
+conflicting events. These apply events directly to `internal/state.Store`; they
+do not exercise the owning lifecycle/runtime adapters or physical devices.
+Status read-back in TV, web and CLI is not implemented, and adapter-backed
+operational fixtures remain open. No hardware-ready inference from simulation.
 
 ## Runtime state domain (v3)
 Represent desired/active runtime identity (local Home, native media, web provider), generation, stopped/starting/ready/recovering/failed, owner and readiness reason. Browser stopped while local Home is active is healthy, not degraded. Switch invalidates stale input and operations; release held keys before ownership change. Provider failure returns to independent Home; do not reset unrelated state domains. #76 implements transition and recovery.
