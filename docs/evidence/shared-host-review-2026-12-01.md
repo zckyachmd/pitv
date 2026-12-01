@@ -50,3 +50,9 @@ Actual provider route/playback, daemon-managed browser lifecycle, `/ready` succe
 - `/api/pair/qr.png` returned 404. The latest recorded state has pairing closed, for which this response is expected. The pairing-state JSON could not be safely filtered on-host because `jq` is absent; no response containing a pairing URL or secret was printed.
 - `/usr/bin/qrencode` reports version 4.1.1. It generated a PNG from the non-secret fixture `https://pitv.invalid/#fixture`; the resulting file's first eight bytes were the PNG signature `89 50 4e 47 0d 0a 1a 0a`. This verifies the installed encoder can produce PNG output, not an active enrollment QR or a physical scan.
 - No host or PiTV process state was changed during this refresh. No screenshot, phone scan, or visual QR verification was possible.
+
+## HDMI reconnected — 2026-12-01
+
+- The owner reported the display connected. A DRM status check showed HDMI-A-1 `connected` and HDMI-A-2 `disconnected`. No existing compositor or Chromium process was observed before launch.
+- Started the existing isolated `pitv-dev` labwc session and Chromium kiosk using the saved profile and temporary video/render groups. The daemon on loopback port 28190 and `/srv/pitv/current` release `06ba4597` were preserved. The compositor and browser processes and Wayland socket were observed; `/grid.html` returned HTTP 200.
+- Pairing remained closed and `/api/pair/qr.png` returned 404. No enrollment token was opened, no screen capture or phone scan was performed, and the remote TLS listener remained loopback-only. Process presence and HDMI connection do not prove the image is visible or the QR is scannable. The kiosk remains running for owner review.

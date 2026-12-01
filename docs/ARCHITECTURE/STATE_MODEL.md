@@ -1,6 +1,12 @@
 # Appliance state and readiness contract
 
-Status: the #57 contract and deterministic state kernel are implemented. `internal/state` validates domain codes, readiness, operation IDs, boot/sequence ordering, and runtime generations. No runtime owner, status API, UI, or CLI currently publishes this model; those integrations and hardware-backed fixtures remain open.
+Status: the #57 contract and deterministic state kernel are implemented. `internal/state` validates domain codes, readiness, operation IDs, boot/sequence ordering, and runtime generations. The loopback-only `GET /api/status` publishes the versioned snapshot. Until runtime/domain owners are connected, it truthfully reports unobserved domains as `unknown`; TV/phone UI, CLI, adapter-backed fixtures and hardware evidence remain open.
+
+The status route initializes a conservative required set: lifecycle, display,
+remote, security, configuration, resources, runtime and runtime target. Display
+alone cannot make the appliance ready. This is not an accepted per-profile
+capability policy; #57 must define optional-domain degradation and verify all
+owner adapters before readiness can be used for operational decisions.
 
 Independent domains, no single enum representing all combinations:
 
@@ -23,7 +29,9 @@ Each transition records reason code, timestamp/monotonic elapsed where appropria
 
 TV UI, remote API and CLI expose the same stable machine codes. Human wording may
 change without changing a code. `internal/state.Snapshot` serializes the
-versioned diagnostic representation; transport and consumers are not yet wired:
+versioned diagnostic representation. Loopback `GET /api/status` publishes it;
+remote API, UI and CLI consumers are not yet wired. The initial snapshot keeps
+every domain `unknown` until an owner reports an observation:
 
 ```json
 {
@@ -101,8 +109,9 @@ unavailable audio, invalid clock/certificate, hung-provider recovery to Home,
 update rollback, reboot to unknown hardware state, stale generations and
 conflicting events. These apply events directly to `internal/state.Store`; they
 do not exercise the owning lifecycle/runtime adapters or physical devices.
-Status read-back in TV, web and CLI is not implemented, and adapter-backed
-operational fixtures remain open. No hardware-ready inference from simulation.
+The loopback API serializes the model, but status read-back in TV, phone web and
+CLI is not implemented, and adapter-backed operational fixtures remain open.
+No hardware-ready inference from simulation.
 
 ## Runtime state domain (v3)
 Represent desired/active runtime identity (local Home, native media, web provider), generation, stopped/starting/ready/recovering/failed, owner and readiness reason. Browser stopped while local Home is active is healthy, not degraded. Switch invalidates stale input and operations; release held keys before ownership change. Provider failure returns to independent Home; do not reset unrelated state domains. #76 implements transition and recovery.

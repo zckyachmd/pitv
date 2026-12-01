@@ -42,6 +42,8 @@ This is the earlier connected-display snapshot, not the current host state. See 
 
 ## Latest refresh — 2026-12-01
 
+The following disconnected-display snapshot predates the owner reconnecting HDMI. The later [reconnection evidence](../evidence/shared-host-review-2026-12-01.md) records the current isolated kiosk session and its unverified visual/QR limitations.
+
 - Local `main` is clean and synchronized at `87db970` (PR #98). `/srv/pitv/current` resolves to `/srv/pitv/releases/06ba4597`; the loopback daemon remains active as `pitv-dev`.
 - `/grid.html` returns HTTP 200. HDMI-A-1 and HDMI-A-2 both report `disconnected`, and no PiTV Chromium or labwc process is running. Direct kiosk display review is blocked until a display is reconnected; do not start a display session without an attached display.
 - `/api/pair/qr.png` currently returns 404. Pairing is closed in the latest recorded state, where 404 is expected. `qrencode` 4.1.1 is installed and rendered a PNG from a non-secret fixture; the output begins with the PNG signature. This verifies the renderer dependency only, not the active pairing endpoint, a phone scan, or displayed pixels.
