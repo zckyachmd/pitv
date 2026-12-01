@@ -23,7 +23,7 @@ Implementation baseline inspected: main `2bdea557dceeb77c00c64deada772dcf2c8c959
 Keep #4–#7 open until their remaining criteria are genuinely satisfied. Do not reimplement merged changes. Host test results are not physical acceptance. No release gate is accepted.
 
 ## Next execution sequence
-1. #53 static candidate research is merged; same-device comparisons remain blocked. #11 provider extraction is in review; #57 schema consumers remain open. Continue #56 only on a disposable supported Pi image; do not use z-server for installation/destructive tests.
+1. #53 static candidate research is merged; same-device comparisons remain blocked. #11 provider extraction from PR #85 is merged, while its benchmark and broader boundary checks remain open; #57 schema consumers remain open. Continue #56 only on a disposable supported Pi image; do not use z-server for installation/destructive tests.
 2. Resume #3 only when the approved upstream runtime, display, input client, controlled media and latency observation setup are available. Preserve existing services; do not install or stop components on z-server as part of baseline collection.
 3. #11 module boundaries; #12 protocol, #58/#65 TLS/identity, #14/#16/#17 security/input in dependency order. Integrated foundations #4–#7 can admit safe dependent host implementation if verified contract and risk assessment permit; no final physical acceptance waiver.
 4. #53 candidate evidence → #75 runtime ADR → #76 manager → #22 browser-independent launcher. #23 provider-only Chromium optimization, #24 memory policy and #77 native media evaluation/integration; coordinate work per execution plan. Do not build a second supervisor or replace Chromium wholesale.
