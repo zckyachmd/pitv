@@ -131,17 +131,15 @@ func (s *Supervisor) applyUA(c *cdp, ua string) {
 	c.setUA(ua)
 }
 
-// launchApp applies the H.264 codec filter (if requested), a per-app UA override
-// (or the default), and navigates. Only appCatalog entries are launchable.
-// uaOverride and h264 are on-device test hooks for the codec experiment.
-func (s *Supervisor) launchApp(id, uaOverride string, h264 bool) bool {
-	c := s.cur.Load()
-	if c == nil {
-		return false
-	}
+// launchApp resolves an app id and applies its catalog policy for every caller.
+func (s *Supervisor) launchApp(id string) actionResult {
 	app, ok := appCatalog[id]
 	if !ok {
-		return false
+		return rejected("app_rejected")
+	}
+	c := s.cur.Load()
+	if c == nil {
+		return actionResult{status: "unavailable", code: "runtime_unavailable"}
 	}
 	// Jellyfin's URL is not static — it's the user's own server from config.
 	// Unconfigured → refuse the launch (the grid routes to Settings instead).
@@ -151,22 +149,27 @@ func (s *Supervisor) launchApp(id, uaOverride string, h264 bool) bool {
 			u = s.cfg.Get().JellyfinURL
 		}
 		if u == "" {
-			return false
+			s.resetAppPolicy(c)
+			s.pushInput("dpad")
+			return rejected("app_unavailable")
 		}
 		app.URL = u + "/web/"
 	}
-	s.setH264Filter(c, h264 || app.H264) // per-app default OR the test-hook param
-	ua := app.UA
-	if uaOverride != "" {
-		ua = uaOverride
-	}
-	s.applyUA(c, ua)
+	s.setH264Filter(c, app.H264)
+	s.applyUA(c, app.UA)
 	c.resetMedia() // fresh page → drop the previous player's stale props
 	if c.navigate(app.URL) != nil {
-		return false
+		s.resetAppPolicy(c)
+		s.pushInput("dpad")
+		return actionResult{status: "unknown", code: "dispatch_unconfirmed"}
 	}
 	s.pushInput(app.Input) // auto-switch the phone to this app's input profile
-	return true
+	return actionResult{status: "applied"}
+}
+
+func (s *Supervisor) resetAppPolicy(c *cdp) {
+	s.setH264Filter(c, false)
+	s.applyUA(c, "")
 }
 
 // setH264Filter adds or removes the document-start codec filter so it only
@@ -571,7 +574,7 @@ func (s *Supervisor) home() {
 		s.recover(nil, "home while CDP unavailable", false)
 		return
 	}
-	s.applyUA(c, "")
+	s.resetAppPolicy(c)
 	if err := navigateHome(s.ctx, c, s.launcher); err != nil {
 		s.recover(c, "home navigation failed", true)
 		return

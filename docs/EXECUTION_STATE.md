@@ -2,7 +2,7 @@
 
 Repository evidence snapshot, not a replacement for GitHub issues. GitHub issue state and current main are authoritative. Planning admission remains satisfied; do not require a historic PR review or a new planning PR.
 
-Implementation baseline inspected: main `c8e72312fd1181653d0462b2537bd806f694b4a6` (2026-12-01).
+Implementation baseline inspected: main `0cafb5c792656d1d1d38cf84188eb1e6db803778` (2026-12-01).
 
 | Issue | Integration evidence | State / remaining |
 |---|---|---|
@@ -11,12 +11,13 @@ Implementation baseline inspected: main `c8e72312fd1181653d0462b2537bd806f694b4a
 | #5 | PR #74, commit 1625bd21; current integrated Go and race suite | Host persistence/fault tests verified. Real power interruption and recovery-marker failure remain pending. |
 | #6 | PR #73, commit 0c1ff835; current integrated Go and race suite | Host Jellyfin config persistence verified. Power interruption and broader #27 engine remain pending. |
 | #7 | PR #72, commit a08b2da2; current integrated Go suite and 4/4 recovery verifier | Host recovery verified. Physical Pi timing remains pending; reuse recovery in #76. |
+| #8 | [PR #80](https://github.com/zckyachmd/pitv/pull/80), commit e9f6b6d; 102 Go/race tests, vet, ARM64 build, 11/11 input and 14/14 security checks | Acceptance verified on host fixtures; PR open, issue remains open until merge. Provider playback and physical Pi behavior not claimed. |
 | #9 | PR #78, merge `c8e7231`; 82 Go/race tests, vet, ARM64 build, verifier suites and review | Closed after verified host acceptance. See GitHub #9 and PR #78. |
 
 Keep #4–#7 open until their remaining criteria are genuinely satisfied. Do not reimplement merged changes. Host test results are not physical acceptance. No release gate is accepted.
 
 ## Next execution sequence
-1. Continue #8 unified catalog and #10 CI, then #56 platform compatibility and #57 state specification. Their host-side progress is not blocked by the missing PiTV workload setup.
+1. Merge #8 after the recorded host acceptance, then continue #10 CI, #56 platform compatibility, and #57 state specification. Their host-side progress is not blocked by the missing PiTV workload setup.
 2. Resume #3 only when the approved upstream runtime, display, input client, controlled media and latency observation setup are available. Preserve existing services; do not install or stop components on z-server as part of baseline collection.
 3. #11 module boundaries; #12 protocol, #58/#65 TLS/identity, #14/#16/#17 security/input in dependency order. Integrated foundations #4–#7 can admit safe dependent host implementation if verified contract and risk assessment permit; no final physical acceptance waiver.
 4. #53 candidate evidence → #75 runtime ADR → #76 manager → #22 browser-independent launcher. #23 provider-only Chromium optimization, #24 memory policy and #77 native media evaluation/integration; coordinate work per execution plan. Do not build a second supervisor or replace Chromium wholesale.

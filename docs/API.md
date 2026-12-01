@@ -17,7 +17,7 @@ regardless of which listener you hit. The tables below mark each one.
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| `POST` | `/api/launch?app=<id>` | loopback | Launch a catalog app on the TV. `204` on success; `404` if the id is unknown or (for Jellyfin) unconfigured. Optional `&ua=`/`&h264=` test hooks. |
+| `POST` | `/api/launch?app=<id>` | loopback | Launch a catalog app on the TV using the same server-side policy as remote `LAUNCH`. `204` on success, `404` for unknown/unconfigured apps, `503` when the provider runtime is unavailable, or `502` when launch dispatch is unconfirmed. URLs and launch policy stay server-side. |
 | `GET` | `/ready` | any | `200` when Chromium/CDP is attached, `503` otherwise. |
 
 ### Jellyfin / config
