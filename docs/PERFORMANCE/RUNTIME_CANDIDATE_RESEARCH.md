@@ -2,14 +2,14 @@
 
 Issue [#53](https://github.com/zckyachmd/pitv/issues/53). Static upstream
 research captured 2026-12-01. This is a feasibility screen, not a performance
-comparison or engine selection. No candidate was installed or benchmarked on
-the shared Pi.
+comparison or engine selection. No alternative runtime candidate was installed
+or benchmarked on the shared Pi.
 
 ## Candidate screen
 
 | Candidate | Evidence found | PiTV fit and remaining unknowns |
 |---|---|---|
-| Chromium | Existing provider integration and browser supervisor are the only current web-provider path in this repository. | Keep as the compatible web-provider runtime and start it on demand. Current z-server inventory has no Chromium install or PiTV workload, so no baseline values or provider playback were measured. |
+| Chromium | Existing provider integration and browser supervisor are the only current web-provider path in this repository. Scoped #90 review installed Debian ARM64 package `1:156.0.8078.114-1~deb13u1+rpt1`; a manual kiosk process was started earlier. | Keep as the compatible web-provider runtime and start it on demand. Package provenance/version policy and runtime capability remain `UNKNOWN`; the latest check found HDMI disconnected and no Chromium kiosk process. No controlled baseline values or provider playback were measured. |
 | Small native Wayland Home | A separate native local UI can satisfy browser-independent Home, but no toolkit has been selected or built for this project. | Required route for Home/settings/pairing/recovery. Compare launch-to-interactive, idle/peak PSS, input/focus behavior, maintenance, Go integration, accessibility, and package footprint on the supported image before choosing. A hand-written Wayland UI avoids framework selection but moves focus, text, accessibility, and recovery work into PiTV. |
 | Slint | Upstream supports embedded Linux/Wayland and Arm Cortex-A53 class devices. Its licensing offers GPLv3, royalty-free, or commercial terms; the royalty-free terms exclude embedded systems. | Performance and Pi 4 build are unmeasured. Royalty-free is not available for an appliance UI; GPLv3 or commercial licensing would need to fit distribution while preserving PiTV's MIT notices. No license route is selected. |
 | WPE WebKit / WPEPlatform | Stable 2.54 API provides Wayland, DRM/KMS, and headless integration; upstream lists 2.54.3 as stable on 2026-12-01. It lists Debian packages and a legacy Raspberry Pi 4 / Mesa-v3d / Wayland configuration; that hardware table is explicitly for pre-2.54 deployments. Upstream says EME requires an appropriately licensed DRM CDM. | Promising isolated web-runtime candidate, not a browser-independent native Home. Test target Trixie package availability, ARM64 build, Pi 4 Mesa path, process/profile isolation, provider compatibility, and permitted DRM setup. A WPE feature/API does not establish any provider or DRM support. No footprint or decode values measured. |
@@ -73,15 +73,20 @@ suite in [RUNTIME_ROUTING.md](../ARCHITECTURE/RUNTIME_ROUTING.md):
 |---|---|---|
 | Upstream API, platform, license and release review | Static research | Completed for the sources linked above; it does not prove a target build works. |
 | Target ARM64 package/build and launcher readiness | Build/host test | NOT RUN; no isolated Pi OS Lite/Trixie ARM64 build fixture is available in this session. |
-| Chromium baseline on PiTV workload | Physical | BLOCKED; existing shared-host inventory reports PiTV and Chromium absent. Do not install or alter shared-host services to create a baseline. |
+| Chromium baseline on PiTV workload | Physical | NOT RUN; Chromium is installed for scoped #90 review, but latest HDMI state is disconnected and no kiosk process is active. The previous manual UI smoke test was not a controlled workload. No idle/active resource, decode, audio, frame-drop or latency baseline exists. |
 | WPE / Servo / native UI / mpv resource and media comparison | Physical | BLOCKED; requires a disposable qualified Pi 4B 1GB, display/audio setup, controlled media, and a working PiTV baseline. |
 | Provider auth/profile/DRM compatibility | Provider-specific physical/integration | NOT RUN; no provider or DRM support is asserted. |
 
-The latest read-only SSH refresh attempt in this session was denied by the
-execution environment (`Operation not permitted`). Earlier inventory remains
-the only physical evidence. No packages, services, boot settings, or files on
-z-server were changed. Therefore no candidate performance winner is reported;
-#53 and #75 remain open pending same-device evidence.
+The authorized #90 shared-host review has since installed only `qrencode` and
+`libqrencode4` after simulation. z-server reports Debian 13 Trixie ARM64,
+Chromium `1:156.0.8078.114-1~deb13u1+rpt1`, labwc `0.20.2-1~bpo13+1`, and QR
+encoder `4.1.1-2`; Chromium/labwc compatibility remains `UNKNOWN` because
+supported origin/version and capability policies are not established. The
+loopback Home route has returned HTTP 200, but `/ready` remains 503 outside the
+daemon-managed browser path. HDMI-A-1 is currently disconnected, and no
+Chromium/labwc process is active. This does not provide a workload comparison.
+No comparative candidate winner is reported; #53 and #75 remain open pending
+same-device evidence and the #75 ADR.
 
 ## Updated deployment prerequisite
 PR #89 corrected the host inventory: Chromium executable/process observed, version/compatibility/ownership unknown. #90 permits parallel isolated shared-host development deployment and read-only compatibility discovery, without waiting for final #34. Use compatible existing Chromium; do not replace or terminate another instance. Candidate installations require scoped authorization and resource checks. Shared-host results are labeled separately from dedicated qualification. All actual comparative performance and provider claims remain pending until measured.

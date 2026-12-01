@@ -35,7 +35,7 @@ regardless of which listener you hit. The tables below mark each one.
 |---|---|---|---|
 | `POST` | `/api/pair/new` | loopback | Mint a one-use enrollment token. `{"enrollId","enrollSecret","ttlSeconds"}`. |
 | `GET` | `/api/pair/active` | loopback | Is pairing open? `{"active":bool,"deviceCount":n,"ttlSeconds":n,"pairUrl"?}`. Opens automatically on first run before any device record exists. A paired phone can open an add-a-device window. Revoking the last device requires the local console for new enrollment. |
-| `GET` | `/api/pair/qr.png` | loopback | PNG QR of the current pair URL (via system `qrencode`). `404` when pairing is closed or `qrencode` is missing. |
+| `GET` | `/api/pair/qr.png` | loopback | PNG QR of the current pair URL (via system `qrencode`). `404` when pairing is closed or `qrencode` is missing; the TV shows a non-secret recovery message instead of rendering the enrollment URL as text. |
 | `POST` | `/api/enroll/challenge` | LAN (rate-limited) | Body `{"enrollId"}` → `{"nonce"}` (one-use). |
 | `POST` | `/api/enroll` | LAN (rate-limited) | Body `{"enrollId","nonce","deviceName","publicKey","proof"}` → `{"deviceId"}`. `proof` = `HMAC-SHA256(enrollSecret, "enroll|"+nonce+"|"+publicKey+"|"+deviceName)`. |
 
