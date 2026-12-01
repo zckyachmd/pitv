@@ -9,7 +9,7 @@ Package versions not observed on a clean image remain unknown.
 | Profile | Evidence | Status |
 |---|---|---|
 | PiTV target | Raspberry Pi 4B, 1GB, ARM64; Raspberry Pi OS Lite 64-bit, Debian 13 Trixie | Candidate target; clean-image install and runtime qualification not run |
-| Existing `z-server` | Pi 4B Rev 1.1; Debian 13.8 Trixie, `ID=debian`, ARM64; kernel `6.18.60+rpt-rpi-v8`; root ext4 | Shared-host inventory plus owner-authorized prefix-only PiTV artifact staging at `/srv/pitv`; not a clean-image/system installer fixture and must retain its services |
+| Existing `z-server` | Pi 4B Rev 1.1; Debian 13.8 Trixie, `ID=debian`, ARM64; kernel `6.18.60+rpt-rpi-v8`; root ext4 | Shared-host inventory plus owner-authorized PiTV loopback daemon and direct HDMI kiosk review at `/srv/pitv`; not a clean-image/system installer fixture and must retain its services |
 
 The official Raspberry Pi OS downloads page lists the 64-bit Lite image dated
 2026-11-30, based on Debian 13 Trixie with kernel 6.18, compatible with Pi 4B.
@@ -26,7 +26,8 @@ must be refreshed from the official page before preparing a test card.
 | Kernel / KMS | Required for TV display | Official image metadata says kernel 6.18; shared host runs `6.18.60+rpt-rpi-v8`; active KMS mode and connector behavior unknown |
 | systemd | Required | Shared host `257.13-1~deb13u1`; target image version unknown |
 | Default Home/settings/pairing/recovery | Required, browser-independent | Toolkit and package selection pending #53/#75/#22; no package/version pinned |
-| Chromium | Optional provider runtime, on demand | Shared host has `/usr/bin/chromium` and an existing process was observed; package version, PiTV ownership and target profile compatibility are unknown. PiTV left it untouched. |
+| Chromium | Optional provider runtime, on demand | Shared host package `1:156.0.8078.114-1~deb13u1+rpt1`, ARM64. A PiTV kiosk uses a dedicated profile under `pitv-dev`; executable is a package-owned wrapper, source/capability/provider compatibility remain unknown. No pre-existing profile or process was reused. |
+| `qrencode` / `libqrencode4` | Required for on-screen pairing QR | Installed after an APT simulation proposed only these two Debian Trixie ARM64 packages; version `4.1.1-2`. `/api/pair/qr.png` now returns a PNG. Broader origin/version policy remains unqualified. |
 | labwc / Wayland | Optional pending launcher selection | Not installed on shared host; target version unknown |
 | PipeWire / WirePlumber | Optional pending audio design | Not installed on shared host; target versions and actual audio capability unknown |
 | NetworkManager | Host-profile dependent | Not installed on shared host; shared networking must not be replaced |
@@ -42,11 +43,15 @@ packages as absent. A later pre-install read-only check on 2026-12-01 found
 and whether the process belongs to a PiTV install are unknown; it was left
 untouched. On 2026-12-01, the ARM64 PiTV daemon and web assets from main
 `8f0ce553c70661c540e3b9f28fccf885053c5a1c`
-were staged under `/srv/pitv/releases/8f0ce553`, with `/srv/pitv/current` as a
-review symlink. The daemon hash matched the build artifact and its help command
-exited successfully. No PiTV service, browser or installer was started, and no
-packages, boot, network, hostname or service settings were changed. These
-observations do not qualify the target image or a PiTV runtime installation.
+were first staged under `/srv/pitv/releases/8f0ce553`. The newer owner-authorized
+review deployment is main `10ab46e6`, with `/srv/pitv/current` selecting that
+release and `/srv/pitv/previous` retaining the earlier one. A dedicated
+non-root `pitv-dev` daemon binds only loopback; Chromium and labwc use an
+isolated profile and temporary process-only device groups on the connected
+HDMI seat. The QR endpoint failed while `qrencode` was absent; after a
+two-package simulation and scoped install it returns `image/png`. No boot,
+network, hostname, display-manager, or unrelated service settings changed.
+This does not qualify the target image or production installer.
 
 ## Compatibility and upgrades
 
@@ -88,4 +93,4 @@ No clean image, package install, upgrade, or runtime qualification was run for
 this matrix. Those physical acceptance items remain open under #56/#34/#44.
 
 ## Existing dependency reuse — early shared-host development (#90)
-The owner requests parallel runtime installation/testing on z-server while MVP implementation continues. The executable and process observed in PR #89 supersede the earlier absent Chromium snapshot; refresh package/provenance/version and capability evidence. Installed compatible dependencies are reused, not conflicts or PiTV-owned resources. Missing required packages may be proposed after read-only APT simulation; incompatible/unknown packages need an actionable decision, optional unavailable packages do not block core. Occupied ports, browser profiles and display seats are independent resource checks. See [shared-host development](OPERATIONS/SHARED_HOST_DEVELOPMENT.md). No production/clean-image acceptance claimed.
+The owner requests parallel runtime installation/testing on z-server while MVP implementation continues. Chromium and labwc are used only for the isolated kiosk; their compatibility remains unknown pending supported package policy and capability evidence. The QR fix installed only `qrencode` and `libqrencode4` after simulation. Missing required packages need a read-only APT plan; incompatible/unknown packages need an actionable decision, while optional unavailable packages do not block core. Occupied ports, browser profiles and display seats are independent resource checks. See [shared-host development](OPERATIONS/SHARED_HOST_DEVELOPMENT.md). No production/clean-image acceptance claimed.
