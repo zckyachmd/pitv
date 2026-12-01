@@ -51,9 +51,9 @@ Collector validation passed `sh -n scripts/benchmark-inventory.sh`, `shellcheck 
 ## Subsequent inventory correction
 PR #89 observed /usr/bin/chromium and an existing Chromium process on z-server after the original read-only snapshot above. Exact package compatibility and ownership remain unverified. PR #88 staged a PiTV ARM64 development artifact under /srv/pitv but did not activate a runtime. #90 now owns dependency reuse and isolated authorized workload setup. The initial inventory remains historical, not a current absence claim. Label new samples by exact revision and shared/dedicated profile; never relabel a current dev build as untouched upstream. Physical display/audio/latency acceptance remains pending.
 
-## Shared-host PiTV idle sample — 2026-12-01
+## Shared-host PiTV idle samples — 2026-12-01 (n=3)
 
-Test type: physical, read-only 10.04-second sample on the shared z-server after the PiTV daemon was staged under `/srv/pitv`. The host was idle from PiTV's perspective: the daemon was active, while Chromium/labwc were absent and both HDMI connectors were disconnected. This is not the untouched upstream baseline, a playback workload, or performance acceptance evidence. Active release: `/srv/pitv/releases/06ba4597`; local roadmap main at collection: `0f22c1c`.
+Test type: physical, read-only samples on the shared z-server after the PiTV daemon was staged under `/srv/pitv`. Three separate 10.03–10.04-second intervals were collected with the same collector. The host was idle from PiTV's perspective: the daemon was active, while Chromium/labwc were absent and both HDMI connectors were disconnected. This is not the untouched upstream baseline, a playback workload, or performance acceptance evidence. Active release: `/srv/pitv/releases/06ba4597`; local roadmap main at collection: `0f22c1c`.
 
 | Measure | Observed |
 |---|---|
@@ -66,4 +66,14 @@ Test type: physical, read-only 10.04-second sample on the shared z-server after 
 | Display / audio | HDMI-A-1 and HDMI-A-2 disconnected; zero enumerated ALSA HDMI playback devices; kiosk audio session not observed |
 | Media | unavailable; loopback port 8090 was confirmed unoccupied before running the collector |
 
-Command: `ssh -o BatchMode=yes -o ConnectTimeout=8 z-server sh -s -- 10 < scripts/benchmark-inventory.sh`, after confirming port 8090 was free. The collector is read-only. One sample on a shared host cannot establish a budget, idle distribution, playback minimum, latency, or device-only memory use. No browser launch, media playback, display rendering, audio, phone control or workload occurred; #3 remains open.
+Command: `ssh -o BatchMode=yes -o ConnectTimeout=8 z-server sh -s -- 10 < scripts/benchmark-inventory.sh`, after confirming port 8090 was free before each run. The collector is read-only. Even three short samples on a shared host cannot establish a budget, representative idle distribution, playback minimum, latency, or device-only memory use. No browser launch, media playback, display rendering, audio, phone control or workload occurred; #3 remains open.
+
+Repeat summary (each row is one separately collected interval):
+
+| Run | Interval | Daemon PSS / CPU | MemAvailable start → end | System used start → end | Swap-in / swap-out / OOM deltas | Temperature |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 10.04 s | 12,248 KiB / 0.20% | 763,964 → 766,936 KiB | 214,396 → 211,424 KiB | +2 KiB / 0 / 0 | 42,842 m°C |
+| 2 | 10.03 s | 12,088 KiB / 0.40% | 764,776 → 767,420 KiB | 213,584 → 210,940 KiB | 0 / 0 / 0 | 42,355 m°C |
+| 3 | 10.04 s | 12,088 KiB / 0.40% | 764,604 → 767,444 KiB | 213,756 → 210,916 KiB | +1 KiB / 0 / 0 | 43,816 m°C |
+
+Across these three short intervals, daemon PSS ranged from 12,088 to 12,248 KiB and observed CPU from 0.20% to 0.40% of one core. `MemAvailable` increased during each interval. These are shared-host point samples, not a representative idle distribution or a performance pass. All runs reported `vcgencmd get_throttled` = `0x0`; HDMI-A-1/A-2 stayed disconnected and no audio session, decoder or media stream was observed.
