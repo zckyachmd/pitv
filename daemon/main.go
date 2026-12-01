@@ -53,10 +53,10 @@ var (
 	configPath  = flag.String("config", "/tmp/pitv-config.json", "appliance config store (Jellyfin URL etc.)")
 	allowUnauth = flag.Bool("allow-unauth-ws", false, "TEST ONLY: accept unauthenticated control on /ws")
 	pairTTLFlag = flag.Duration("pair-ttl", 90*time.Second, "pairing-token lifetime")
-	useTLS      = flag.Bool("tls", false, "serve HTTPS/WSS with a persisted self-signed cert (needed for phone-browser WebCrypto)")
+	useTLS      = flag.Bool("tls", false, "serve HTTPS/WSS with the configured certificate (self-signed prototype is not trusted onboarding)")
 	httpsAddr   = flag.String("https", ":8443", "TLS listen address for phones (when -tls)")
-	certPath    = flag.String("cert", "/tmp/pitv-cert.pem", "self-signed cert path (created if absent)")
-	keyPath     = flag.String("key", "/tmp/pitv-key.pem", "self-signed key path (created if absent)")
+	certPath    = flag.String("cert", "/tmp/pitv-cert.pem", "server certificate path (prototype self-signed cert created if absent)")
+	keyPath     = flag.String("key", "/tmp/pitv-key.pem", "server private key path (prototype key created if absent)")
 	chromeExtra = flag.String("chrome-extra", "", "extra Chromium flags, space-separated (e.g. '--ozone-platform=wayland')")
 )
 
@@ -1104,7 +1104,7 @@ func main() {
 		server.Addr = *httpsAddr
 		server.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}}
 		serve = func() error { return server.ListenAndServeTLS("", "") }
-		log.Printf("self-signed TLS (phones) on %s — accept cert once. SANs: local IPs + pitv.local", *httpsAddr)
+		log.Printf("HTTPS/WSS on %s; clients must validate the configured certificate and hostname before pairing", *httpsAddr)
 	} else {
 		log.Printf("PiTV daemon: http+ws on %s, serving %s/ (managed=%v)", *httpAddr, *webDir, *launchFlag)
 	}

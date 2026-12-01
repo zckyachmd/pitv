@@ -13,15 +13,15 @@ import (
 	"time"
 )
 
-// genOrLoadCert returns a persisted self-signed certificate, generating one on
-// first run. Persistence matters: the phone accepts this cert once (first-use
-// acceptance); a stable cert means no repeat warnings across reboots.
+// genOrLoadCert returns the prototype's persisted self-signed certificate.
+// This is not trusted product onboarding; callers must not treat warning
+// click-through as establishing identity.
 //
 // WHY TLS AT ALL: a phone browser only exposes WebCrypto (crypto.subtle) in a
 // "secure context" — HTTPS or localhost. Over http://<lan-ip> there is NO
 // crypto API, so the controller cannot sign anything. Self-signed HTTPS is the
-// smallest thing that both unlocks WebCrypto on the phone AND encrypts the
-// transport. Its cost is the one-time "not private" warning the user accepts.
+// smallest thing that unlocks WebCrypto and encrypts transport, but it does
+// not authenticate the device to users.
 func genOrLoadCert(certPath, keyPath string) (tlsCertPEM, tlsKeyPEM []byte, err error) {
 	if c, e1 := os.ReadFile(certPath); e1 == nil {
 		if k, e2 := os.ReadFile(keyPath); e2 == nil {

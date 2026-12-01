@@ -174,27 +174,28 @@ auth scheme *requires* a secure context on the phone.
 | Option | Phone trust story | Confidentiality | WebCrypto works? | Verdict |
 |---|---|---|---|---|
 | **HTTP/WS, trusted-LAN threat model** | none needed | ❌ eavesdroppable | ❌ not on LAN-IP | Fine for a **non-browser** client (our test harness), not for a phone browser. |
-| **Self-signed HTTPS + first-use accept** | one-time "not private" warning, then trusted | ✅ | ✅ | **CHOSEN.** Smallest thing that both unlocks WebCrypto and encrypts transport, with no cloud/DNS. |
+| **Private CA + physically verified root fingerprint** | owner explicitly installs a locally verified root; no browser warning bypass | ✅ | ✅ | **CHOSEN for offline/private installs.** See [ADR 0001](docs/ADR/0001-local-tls-trust.md). |
 | **App-layer AE after QR pairing** | none needed | ✅ (payload) | ❌ can't run in browser over plain http | Sound in theory, blocked by the secure-context rule for a browser controller. |
 | **Native controller app** | ships its own trust | ✅ | n/a (native crypto) | Best long-term UX; deferred (not a browser). |
 | **Tailscale HTTPS** | real cert via `tailscale cert` | ✅ | ✅ | Great **for users already on Tailscale**; optional add-on, not a baseline. |
 
-### Chosen for this prototype
+### Accepted trust policy
 
-**Self-signed HTTPS with a persisted cert (`-tls`)**, SANs covering the Pi's LAN/mDNS
-addresses, accepted once by the phone. Enabled in `run-watch.sh`.
+Offline/private deployments use a device-local CA. The owner verifies the full
+root fingerprint on the physical/local recovery display before installing the
+public root on the phone. Owner-provided certificates for a matching trusted
+hostname are also supported. Neither mode requires exposing the remote to the
+public Internet. See [ADR 0001](docs/ADR/0001-local-tls-trust.md) for key custody,
+rotation, recovery, and the iOS/Android walkthrough.
 
-**What it protects:** device authentication, message integrity, replay protection,
-**and** confidentiality of control traffic, with no cloud, no DNS ownership, no CA.
-
-**What it does NOT protect:** it is not a CA-trusted cert, so the *first* connection
-shows a browser warning the user must accept (documented, expected). It does not
-defend a fully compromised LAN against denial of service. It is not a substitute for
-a native app's stronger trust pinning later.
+The current `-tls` prototype still generates a self-signed certificate and is
+not the accepted onboarding flow. A browser warning is a hard stop: do not enter
+pairing secrets, bypass the warning, or fall back to HTTP. This path has not
+qualified real phone-browser trust.
 
 Automated tests run over **plain HTTP** using the Node reference client (which has
 WebCrypto regardless of context) — this isolates and proves the *protocol*. The
-*phone-browser* path additionally requires `-tls`, per the constraint above.
+*phone-browser* path requires a chain- and hostname-valid trusted certificate; the prototype `-tls` mode alone does not satisfy that requirement.
 
 ---
 
@@ -203,9 +204,9 @@ WebCrypto regardless of context) — this isolates and proves the *protocol*. Th
 On the Pi with a real phone on the same LAN:
 
 1. **First run (no device paired):** the TV shows the **"Pair your phone"** QR
-   automatically. (Over SSH you can also run `pitv-pair` to print the QR/URL.)
-2. On the phone, scan the QR. Accept the one-time certificate warning. Name the
-   device, tap **Pair**.
+   automatically. The product trust bootstrap is not yet implemented.
+2. Do not proceed if the browser shows a certificate warning. Complete the
+   physically verified root installation or owner-certificate setup first.
 3. Verify: the connection dot turns **green**; the D-pad moves focus on the TV;
    **Home** returns to the launcher; typing forwards into a focused field. The TV's
    pairing QR closes on its own the moment the phone enrolls — the box is now locked.
@@ -229,15 +230,19 @@ On the Pi with a real phone on the same LAN:
 - **State paths:** move off `/tmp`. Use `-state /var/lib/pitv/devices.json`,
   `-cert /var/lib/pitv/cert.pem`, `-key /var/lib/pitv/key.pem`, `-profile /var/lib/pitv/chrome`.
   Ensure `/var/lib/pitv` is on persistent storage and owned by the `pitv` user (0700).
-- **TLS on by default** on the Pi (`-tls`); keep CDP on loopback (unchanged).
-- **mDNS:** run `avahi-daemon` and publish `pitv.local` so the QR URL is stable across
-  DHCP changes; the cert already SANs `pitv.local`.
+- **TLS trust:** the current installer does not implement ADR 0001. `-tls` with
+  the generated prototype certificate is not sufficient for real pairing; do
+  not accept browser warnings or use an HTTP fallback. Issue #13 owns rollout.
+- **Identity/mDNS:** do not treat the installer's static `pitv.local` hostname
+  as the final device identity. Issue #65 owns a stable, collision-resistant
+  hostname and matching SAN; preserve existing host identity in shared mode.
 - **systemd:** `systemd/pitv.service` runs the daemon (managed Chromium). Drop `-debug`
   and `-allow-unauth-ws` — they must never ship. Add the `-tls`/`-state`/`-cert`/`-key`
   flags. The unit already restricts writable paths to `/var/lib/pitv`.
-- **Chromium on labwc:** the TV-side browser loads `https://127.0.0.1:8090/grid.html`;
-  for the local self-signed cert on loopback, add `--ignore-certificate-errors` **only**
-  for that loopback origin, or import the cert into the system store.
+- **Chromium on labwc:** the TV-side browser uses the separate loopback HTTP
+  listener on `http://127.0.0.1:8090` (localhost is a secure context). Do not add
+  `--ignore-certificate-errors`; phones must validate the configured HTTPS
+  certificate and hostname before pairing.
 - **Re-run the tests on-device:** `verify-security.sh` should pass unchanged; also
   re-run `istrusted-probe.js` to record real `uinput` behavior (see below).
 
@@ -245,22 +250,11 @@ On the Pi with a real phone on the same LAN:
 
 ## 7. Hardware validation status
 
-The items that could only be settled on real hardware have been, on a Pi 4:
-
-- **labwc + Chromium + CDP** together — working (Raspberry Pi OS with-desktop,
-  Debian Trixie, arm64).
-- **Hardware video decode** — YouTube (H.264 via UA + codec filter) and Jellyfin play
-  with **0 dropped frames**; the V4L2/V3D decoder engages. VP9/AV1 have no hardware
-  path, which is why PiTV forces H.264.
-- **Widevine** — initializes at software **L3** → commercial DRM plays but is capped
-  at SD (a licensing wall, not a bug). The non-DRM tier is the box's strength.
-- **RAM** — comfortable headroom on 2 GB under a live stream + TLS + auth.
-- **`isTrusted`** — all CDP-injected input is `isTrusted=true`; no `ydotool`/`uinput`
-  fallback is needed.
-- **Self-signed cert acceptance + pairing UX** — proven end-to-end (iPad + phone
-  paired over TLS; first-run auto-QR onboarding validated on-device).
-- **mDNS / `pitv.local`** — resolves; the cert SANs it, so the pairing URL is stable
-  across DHCP changes.
-
-Still open (product scope, not security): SoftAP Wi-Fi onboarding for headless setup,
-a native player tier (Kodi) for local HEVC, and a pre-baked pi-gen image.
+The older hardware claims in this document are not current acceptance evidence.
+The 2026-12-01 read-only `z-server` inventory recorded in
+[`docs/PERFORMANCE/UPSTREAM_BASELINE.md`](docs/PERFORMANCE/UPSTREAM_BASELINE.md)
+found no PiTV service, Chromium install/process, or media endpoint. It did not
+run a PiTV workload, playback, display/audio check, pairing, or input-latency
+measurement. Do not rely on earlier claims of decode, DRM, `isTrusted`, memory,
+certificate onboarding, or mDNS qualification until they are independently
+repeated on the supported Pi 4B 1GB setup.

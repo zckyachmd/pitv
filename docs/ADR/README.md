@@ -18,3 +18,9 @@ The PRD fixes release scope, but implementation choices requiring evidence stay 
 | BLE security/GATT/route selection | #48 | #47 accepted |
 
 ADR template: context; constraints; alternatives; evidence and measurement; decision; security/resource/maintenance consequences; rollback; acceptance criteria; status (proposed/accepted/superseded); related issues. No silently relaxed budget or change of release scope; require owner-reviewed evidence for consequential deviations.
+
+## Recorded decisions
+
+- [ADR 0001: Local HTTPS/WSS trust bootstrap](0001-local-tls-trust.md) —
+  accepted for v0.1 implementation under #58; physical mobile and failure-path
+  qualification remains open.

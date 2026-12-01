@@ -16,6 +16,7 @@ Implementation baseline inspected: main `5784ec7bf455cc0f845b92e4f7961c16ac2de63
 | #10 | [PR #81](https://github.com/zckyachmd/pitv/pull/81), merge `960b98a`; pinned CI, toolchains, dependency/license checks, ARM64 installer preflight and host browser suites | Closed after both GitHub Actions jobs passed. Host fixtures only; physical hardware remains separate under #3/#44. |
 | #56 | [PR #82](https://github.com/zckyachmd/pitv/pull/82), merge `5784ec7`; platform matrix, Debian 13 Trixie ARM64 preflight and one-accepted/three-rejected fixtures | Partial: shared-host inventory and official image metadata recorded; clean-image install/upgrade, exact target package inventory, display/audio and dedicated profile remain NOT RUN. Issue stays open. |
 | #57 | [PR #83](https://github.com/zckyachmd/pitv/pull/83): state/readiness schema, stable codes and transition fixtures in `docs/ARCHITECTURE/STATE_MODEL.md` | Specification candidate; no status API, UI, or CLI implementation currently consumes the shared schema. Keep issue open through integration verification. |
+| #58 | [ADR 0001](ADR/0001-local-tls-trust.md) records verified local-CA bootstrap and owner-certificate mode; warning bypass is rejected | Host design only. iOS/Android setup, hostname/clock/expiry failures, rotation and recovery are NOT RUN; issue open. |
 
 Keep #4–#7 open until their remaining criteria are genuinely satisfied. Do not reimplement merged changes. Host test results are not physical acceptance. No release gate is accepted.
 
