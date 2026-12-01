@@ -112,8 +112,11 @@ func queryPackage(name, executable string) (deps.Package, string, error) {
 	if err != nil {
 		return pkg, path, nil
 	}
-	pkg.ExecutableKind = deps.DetectExecutableKind(file)
-	file.Close()
+	kind := deps.DetectExecutableKind(file)
+	if err := file.Close(); err != nil {
+		return pkg, path, nil
+	}
+	pkg.ExecutableKind = kind
 	owners, err := exec.Command("dpkg-query", "-S", path).Output()
 	if err == nil {
 		pkg.ExecutableOwner = deps.ParseDpkgOwners(string(owners), path)
