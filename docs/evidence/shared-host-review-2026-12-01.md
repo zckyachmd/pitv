@@ -42,3 +42,11 @@ Actual provider route/playback, daemon-managed browser lifecycle, `/ready` succe
 - Pairing was inactive with enrolled devices present, so `/api/pair/qr.png` correctly returned 404 during the latest check. The previous active-session check returned a PNG after installing `qrencode`; no current QR token was opened or displayed for this refresh, and no phone scan was attempted.
 - The latest DRM check reported `HDMI-A-1` disconnected, with no `labwc` or Chromium kiosk process present. The kiosk cannot currently be visually reviewed until the display is reconnected. The daemon remains on its loopback Home route; the earlier isolated Chromium profile remains untouched. No unrelated host service was changed.
 - Latest observed `MemAvailable` was 770,412 KiB of 978,360 KiB and `SwapFree` was 1,568,392 KiB. This is an uncontrolled shared-host sample, not a benchmark.
+
+## Latest refresh — 2026-12-01
+
+- Fetched `origin/main`; local checkout is clean at `87db970` (PR #98). `/srv/pitv/current` resolves to `/srv/pitv/releases/06ba4597`.
+- A read-only SSH check found the loopback daemon serving `/grid.html` with HTTP 200. Both `HDMI-A-1` and `HDMI-A-2` report `disconnected`; no PiTV Chromium or labwc process is running. Direct kiosk display review remains blocked until a display is reconnected.
+- `/api/pair/qr.png` returned 404. The latest recorded state has pairing closed, for which this response is expected. The pairing-state JSON could not be safely filtered on-host because `jq` is absent; no response containing a pairing URL or secret was printed.
+- `/usr/bin/qrencode` reports version 4.1.1. It generated a PNG from the non-secret fixture `https://pitv.invalid/#fixture`; the resulting file's first eight bytes were the PNG signature `89 50 4e 47 0d 0a 1a 0a`. This verifies the installed encoder can produce PNG output, not an active enrollment QR or a physical scan.
+- No host or PiTV process state was changed during this refresh. No screenshot, phone scan, or visual QR verification was possible.

@@ -29,7 +29,9 @@ Use dpkg-query, dpkg --compare-versions and executable provenance/capability che
 5. Record reused package versions, installed packages and exact changes, previous release pointer and rollback, before/after readiness and memory/CPU; distinguish shared-host from dedicated evidence. Retain prior version and compatible state. If new release fails, stop owned process, restore previous PiTV pointer/state where compatible; report partial rollback. Do not roll back global package transactions blindly.
 6. Continue MVP in parallel. Refresh selected dev revision at meaningful checkpoints, not every unverified commit; rerun relevant tests and preserve user state. #90 supplies resolver and manifest evidence to #34/#37/#38/#56, and workload evidence to #3/#53. Production signed installer, migration and clean-image tests remain separate.
 
-## Current review instance
+## Initial review instance — 2026-12-01
+
+This is the earlier connected-display snapshot, not the current host state. See the latest refresh below.
 
 - Revision `10ab46e6b69117099ab8696b35f5809aa1015274` is staged at `/srv/pitv/releases/10ab46e6`; `/srv/pitv/current` selects it and `/srv/pitv/previous` retains `8f0ce553`.
 - The daemon runs as `pitv-dev`, with state/config/logs and an isolated Chromium profile under owner-only `/srv/pitv/var/10ab46e6`, bound only to `127.0.0.1:28190`. `labwc` and Chromium are manually started as the same non-root account; there is no service manager/autostart and no browser profile is shared.
@@ -37,6 +39,14 @@ Use dpkg-query, dpkg --compare-versions and executable provenance/capability che
 - Pairing QR initially returned 404 because `qrencode` was missing. APT simulation and exact package metadata were checked before installing only `qrencode` and `libqrencode4` from Debian Trixie arm64 (zero upgrades/removals; `ldconfig` trigger only). The endpoint now returns `image/png`; the owned Chromium kiosk was restarted with the same isolated profile to load the fixed QR.
 - `/grid.html` and `/settings.html` serve successfully. `/ready` remains 503 because this standalone kiosk Chromium is not attached to the daemon's managed CDP runtime; direct UI/QR rendering is verified, provider/playback/control is not.
 - Before stopping, verify each recorded PID belongs to `pitv-dev` and its executable resolves to the PiTV release, `/usr/bin/labwc`, or Chromium. Signal only the matching owned process. Rollback is not yet exercised: stop the owned Chromium/compositor and daemon, restore `/srv/pitv/current` to `/srv/pitv/previous`, then verify the old release. Keep the review instance available until the owner no longer needs it.
+
+## Latest refresh — 2026-12-01
+
+- Local `main` is clean and synchronized at `87db970` (PR #98). `/srv/pitv/current` resolves to `/srv/pitv/releases/06ba4597`; the loopback daemon remains active as `pitv-dev`.
+- `/grid.html` returns HTTP 200. HDMI-A-1 and HDMI-A-2 both report `disconnected`, and no PiTV Chromium or labwc process is running. Direct kiosk display review is blocked until a display is reconnected; do not start a display session without an attached display.
+- `/api/pair/qr.png` currently returns 404. Pairing is closed in the latest recorded state, where 404 is expected. `qrencode` 4.1.1 is installed and rendered a PNG from a non-secret fixture; the output begins with the PNG signature. This verifies the renderer dependency only, not the active pairing endpoint, a phone scan, or displayed pixels.
+- PR #93's QR fix is in the selected release: `grid.html` requests the PNG endpoint without a secret-bearing query string and presents a non-secret error when no QR image is available. Do not open pairing while the display is disconnected. HTTPS remains loopback-only pending trust qualification; do not expose the QR enrollment URL over LAN.
+- `/ready` returns 503 because the daemon-managed browser is not running. This refresh did not alter host configuration or unrelated services. No provider playback, scan, rollback or physical kiosk verification is claimed.
 
 ## Regression fixtures
 Compatible existing Chromium => no apt write; missing required => scoped simulated install; incompatible/unknown => reason and no mutation; optional missing => feature disabled; occupied CDP/profile/seat => isolated route or explicit blocker without touching foreign process; transitive apt upgrade/removal => stop plan; repeated deploy and rollback preserve unrelated state. CI runs planner tests. Actual on-Pi run is evidence only for the exercised revision/profile/workload. No release gate passed from staging or headless tests.
