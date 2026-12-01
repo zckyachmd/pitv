@@ -14,12 +14,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"flag"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -31,6 +34,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gorilla/websocket"
 )
@@ -102,7 +106,7 @@ func (c *cdp) readLoop() {
 			c.pendMu.Unlock()
 			if ch != nil {
 				if m.Error != nil {
-					ch <- json.RawMessage(`{"__error":"` + m.Error.Message + `"}`)
+					ch <- json.RawMessage{0}
 				} else {
 					ch <- m.Result
 				}
@@ -394,6 +398,9 @@ type wsOut struct {
 	Challenge string `json:"challenge,omitempty"`
 	Name      string `json:"name,omitempty"`
 	Code      string `json:"code,omitempty"`
+	Action    string `json:"action,omitempty"`
+	Seq       int64  `json:"seq,omitempty"`
+	Status    string `json:"status,omitempty"`
 	Value     string `json:"value,omitempty"`
 }
 
@@ -488,72 +495,126 @@ var appCatalog = map[string]appEntry{
 	"gpu":   {URL: "chrome://gpu"},
 }
 
-// execAction validates and performs one action. Returns false if rejected.
-func execAction(sup *Supervisor, action, text string) bool {
+type actionResult struct {
+	status string
+	code   string
+}
+
+func rejected(code string) actionResult { return actionResult{status: "rejected", code: code} }
+
+func parseWSInput(data []byte) (wsIn, error) {
+	var in wsIn
+	if !utf8.Valid(data) {
+		return wsIn{}, errors.New("invalid UTF-8")
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		return wsIn{}, err
+	}
+	var trailing interface{}
+	if err := dec.Decode(&trailing); err != io.EOF {
+		return wsIn{}, errors.New("trailing JSON data")
+	}
+	return in, nil
+}
+
+// execAction reports only backend acknowledgement; it cannot prove visible output.
+func execAction(sup *Supervisor, action, text string) actionResult {
 	if !controlActions[action] {
-		return false
+		return rejected("action_rejected")
+	}
+	if action != "TEXT" && action != "LAUNCH" && action != "POINTER" && action != "SCROLL" && text != "" {
+		return rejected("unexpected_payload")
 	}
 	switch action {
 	case "HOME":
 		sup.home()
-		return true
+		return actionResult{status: "accepted"}
 	case "TEXT":
 		if len(text) > 256 {
-			return false
+			return rejected("text_too_large")
+		}
+		if !utf8.ValidString(text) {
+			return rejected("invalid_text")
 		}
 		if c := sup.cur.Load(); c != nil {
-			c.sendText(text)
+			if err := c.sendText(text); err != nil {
+				return actionResult{status: "unknown", code: "dispatch_unconfirmed"}
+			}
+			return actionResult{status: "applied"}
 		}
-		return true
+		return actionResult{status: "unavailable", code: "runtime_unavailable"}
 	case "LAUNCH":
 		url, ok := appAllowlist[text]
 		if !ok {
-			return false
+			return rejected("app_rejected")
 		}
 		if c := sup.cur.Load(); c != nil {
-			c.navigate(url)
+			if err := c.navigate(url); err != nil {
+				return actionResult{status: "unknown", code: "dispatch_unconfirmed"}
+			}
+			return actionResult{status: "applied"}
 		}
-		return true
+		return actionResult{status: "unavailable", code: "runtime_unavailable"}
 	case "POINTER":
-		dx, dy := parseXY(text)
-		sup.pointerMove(dx, dy)
-		return true
-	case "SCROLL":
-		dx, dy := parseXY(text)
-		sup.pointerScroll(dx, dy)
-		return true
-	case "CLICK":
-		sup.pointerClick()
-		return true
-	default:
-		k := actionKeys[action]
-		if c := sup.cur.Load(); c != nil {
-			c.sendKey(k)
+		dx, dy, ok := parseDelta(text)
+		if !ok {
+			return rejected("invalid_delta")
 		}
-		return true
+		if err := sup.pointerMove(dx, dy); err != nil {
+			if errors.Is(err, errInputRuntimeUnavailable) {
+				return actionResult{status: "unavailable", code: "runtime_unavailable"}
+			}
+			return actionResult{status: "unknown", code: "dispatch_unconfirmed"}
+		}
+		return actionResult{status: "accepted"}
+	case "SCROLL":
+		dx, dy, ok := parseDelta(text)
+		if !ok {
+			return rejected("invalid_delta")
+		}
+		if err := sup.pointerScroll(dx, dy); err != nil {
+			if errors.Is(err, errInputRuntimeUnavailable) {
+				return actionResult{status: "unavailable", code: "runtime_unavailable"}
+			}
+			return actionResult{status: "unknown", code: "dispatch_unconfirmed"}
+		}
+		return actionResult{status: "accepted"}
+	case "CLICK":
+		if err := sup.pointerClick(); err != nil {
+			if errors.Is(err, errInputRuntimeUnavailable) {
+				return actionResult{status: "unavailable", code: "runtime_unavailable"}
+			}
+			return actionResult{status: "unknown", code: "dispatch_unconfirmed"}
+		}
+		return actionResult{status: "applied"}
+	default:
+		if c := sup.cur.Load(); c != nil {
+			if err := c.sendKey(actionKeys[action]); err != nil {
+				return actionResult{status: "unknown", code: "dispatch_unconfirmed"}
+			}
+			return actionResult{status: "applied"}
+		}
+		return actionResult{status: "unavailable", code: "runtime_unavailable"}
 	}
 }
 
-// parseXY parses a "dx,dy" delta pair (the trackpad payload). Each component is
-// clamped so a bad/hostile controller can't fling the cursor or scroll absurdly.
-func parseXY(s string) (float64, float64) {
+// parseDelta rejects malformed, nonfinite and out-of-range pointer payloads.
+func parseDelta(s string) (float64, float64, bool) {
+	if len(s) > 64 {
+		return 0, 0, false
+	}
 	parts := strings.SplitN(s, ",", 2)
-	if len(parts) != 2 {
-		return 0, 0
+	if len(parts) != 2 || strings.Contains(parts[1], ",") {
+		return 0, 0, false
 	}
-	dx, _ := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
-	dy, _ := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
-	return clampDelta(dx), clampDelta(dy)
-}
-
-func clampDelta(v float64) float64 {
-	if v > 2000 {
-		return 2000
+	dx, errX := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
+	dy, errY := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+	if errX != nil || errY != nil || math.IsNaN(dx) || math.IsNaN(dy) || math.IsInf(dx, 0) || math.IsInf(dy, 0) || math.Abs(dx) > 2000 || math.Abs(dy) > 2000 {
+		return 0, 0, false
 	}
-	if v < -2000 {
-		return -2000
-	}
-	return v
+	return dx, dy, true
 }
 
 var pairTTL = 90 * time.Second
@@ -883,10 +944,15 @@ func serveWS(sup *Supervisor, auth *Auth, allowUnauth bool) http.HandlerFunc {
 		var lastSeq int64
 		for {
 			raw.SetReadDeadline(time.Now().Add(45 * time.Second))
-			var in wsIn
-			if err := raw.ReadJSON(&in); err != nil {
+			_, data, err := raw.ReadMessage()
+			if err != nil {
 				auditf("ws_close device=%s ip=%s", deviceID, ip)
 				return
+			}
+			in, err := parseWSInput(data)
+			if err != nil {
+				conn.send(wsOut{Type: "result", Status: "rejected", Code: "invalid_payload"})
+				continue
 			}
 			if in.Type == "" && in.Action != "" {
 				in.Type = "cmd" // legacy/test clients (unauth mode)
@@ -898,11 +964,13 @@ func serveWS(sup *Supervisor, auth *Auth, allowUnauth bool) http.HandlerFunc {
 				if !allowUnauth {
 					if in.Seq <= lastSeq { // replay / out-of-order
 						auditf("ws_replay device=%s seq=%d last=%d", deviceID, in.Seq, lastSeq)
+						conn.send(wsOut{Type: "result", Seq: in.Seq, Status: "rejected", Code: "sequence_rejected"})
 						continue
 					}
 					sigMsg := "cmd|" + sid + "|" + strconv.FormatInt(in.Seq, 10) + "|" + in.Action + "|" + in.Text
 					if !auth.VerifySig(deviceID, sigMsg, in.Sig) {
 						auditf("ws_badsig device=%s seq=%d", deviceID, in.Seq)
+						conn.send(wsOut{Type: "result", Seq: in.Seq, Status: "rejected", Code: "authentication_failed"})
 						continue
 					}
 					lastSeq = in.Seq
@@ -914,23 +982,31 @@ func serveWS(sup *Supervisor, auth *Auth, allowUnauth bool) http.HandlerFunc {
 				// box is set up. Handled here (not execAction) since it needs
 				// auth + isn't a CDP input action.
 				if in.Action == "PAIR" {
+					if in.Text != "" {
+						conn.send(wsOut{Type: "result", Action: in.Action, Seq: in.Seq, Status: "rejected", Code: "unexpected_payload"})
+						continue
+					}
 					auth.OpenPairWindow(2 * pairTTL)
 					sup.home() // bring the TV to the launcher so the QR overlay shows
 					auditf("pair_window_open device=%s ip=%s", deviceID, ip)
+					conn.send(wsOut{Type: "result", Action: in.Action, Seq: in.Seq, Status: "accepted"})
+					emit(conn, sup)
 					continue
 				}
-				if execAction(sup, in.Action, in.Text) {
+				result := execAction(sup, in.Action, in.Text)
+				conn.send(wsOut{Type: "result", Action: in.Action, Seq: in.Seq, Status: result.status, Code: result.code})
+				if result.status == "applied" || result.status == "accepted" {
 					// POINTER/SCROLL fire ~60/s; a focus-state emit per event
 					// would flood the renderer with CDP evals for no benefit.
 					if in.Action != "POINTER" && in.Action != "SCROLL" {
 						emit(conn, sup)
 					}
-				} else {
-					auditf("ws_action_reject device=%s action=%q", deviceID, in.Action)
-					conn.send(wsOut{Type: "error", Code: "action_rejected"})
+				} else if result.status == "rejected" {
+					auditf("ws_action_reject device=%s action=%q code=%s", deviceID, in.Action, result.code)
 				}
 			default:
 				auditf("ws_unknown_type device=%s type=%q", deviceID, in.Type)
+				conn.send(wsOut{Type: "result", Seq: in.Seq, Status: "rejected", Code: "unsupported_type"})
 			}
 		}
 	}
