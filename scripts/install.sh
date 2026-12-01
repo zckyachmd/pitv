@@ -21,10 +21,7 @@ log(){ printf '\n\033[1;36m== %s\033[0m\n' "$*"; }
 
 # ---- sanity -------------------------------------------------------------
 ARCH="$(dpkg --print-architecture || true)"
-if [ "$ARCH" != "arm64" ]; then
-  echo "unsupported architecture '$ARCH'; PiTV installs require ARM64" >&2
-  exit 1
-fi
+bash "$REPO/scripts/check-platform.sh" /etc/os-release "$ARCH"
 if [ ! -x "$DAEMON_BIN" ]; then
   echo "missing prebuilt ARM64 daemon at $DAEMON_BIN" >&2
   echo "build it on a development host with: GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o pitv-daemon ./daemon" >&2

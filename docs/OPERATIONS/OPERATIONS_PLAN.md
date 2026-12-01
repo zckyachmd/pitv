@@ -4,7 +4,7 @@ Target documentation, not runnable instructions for unimplemented CLI. See [CLI 
 
 | Runbook | Owner | Required coverage |
 |---|---|---|
-| Supported platform | #56 | OS image/version, arch, kernel, display/audio packages, storage, dependencies, upgrade compatibility, dedicated/shared |
+| Supported platform | #56 | [Compatibility matrix](../PLATFORM_COMPATIBILITY.md); OS image/version, arch, kernel, display/audio packages, storage, dependencies, upgrade compatibility, dedicated/shared |
 | Installation | #34 | verify release key/artifact, dry-run, profiles, preflight, actual trust setup, local recovery, readiness |
 | Legacy migration | #61 | inventory upstream install, backup compatible config/browser state, conflicts, explicit re-pair/retrust if needed, disposable test |
 | TLS onboarding | #58/#59/#65 | trusted root or custom cert, client OS steps, hostname/time, QR, lost-controller/expired cert recovery |
