@@ -103,9 +103,11 @@ keys** — no secret material at rest.
 A thread-safe JSON store (`config.json`) for the Jellyfin URL, plus LAN helpers:
 `localIPv4()` (for the pairing URL) and a `/24` Jellyfin discovery scan.
 
-### `tlscert.go` — self-signed TLS
-Generates and persists a self-signed cert whose SANs cover the Pi's LAN IPs and
-`pitv.local`, so the phone's one-time "accept certificate" is stable across reboots.
+### `tlscert.go` — prototype TLS certificate
+The current prototype generates a self-signed certificate. It is not the trusted
+v0.1 onboarding flow: do not bypass browser warnings or use it for real pairing.
+Issue #13 implements the accepted local-CA and owner-certificate lifecycle from
+[ADR 0001](ADR/0001-local-tls-trust.md).
 
 ## The web surfaces
 
