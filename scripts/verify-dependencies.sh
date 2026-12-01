@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+go mod verify
+go-licenses check --ignore=pitv/inputproof ./...
+go-licenses report --ignore=pitv/inputproof ./...

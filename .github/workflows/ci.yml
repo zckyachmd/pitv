@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go, protocol, dependency, and ARM64 checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+          cache-dependency-path: go.sum
+      - name: Record toolchain
+        run: go version
+      - name: Unit and race tests
+        run: |
+          go test ./...
+          go test -race ./...
+      - name: Protocol fuzz smoke test
+        run: go test ./daemon -run '^$' -fuzz '^FuzzParseWSInput$' -fuzztime=15s -parallel=2
+      - name: Vet and lint
+        run: |
+          go vet ./...
+          mkdir -p "$RUNNER_TEMP/bin"
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            "$RUNNER_TEMP/bin/golangci-lint" run --timeout=5m --new-from-rev=origin/main
+          else
+            "$RUNNER_TEMP/bin/golangci-lint" run --timeout=5m --new-from-rev=HEAD^
+          fi
+      - name: Verify modules and licenses
+        run: |
+          go mod tidy -diff
+          go mod verify
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/google/go-licenses/v2@v2.0.1
+          PATH="$RUNNER_TEMP/bin:$PATH" scripts/verify-dependencies.sh
+      - name: Linux ARM64 daemon build
+        run: GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-buildid=' -o "$RUNNER_TEMP/pitv-daemon-arm64" ./daemon
+      - name: Verify installer binary architecture
+        run: scripts/check-arm64-elf.sh "$RUNNER_TEMP/pitv-daemon-arm64"
+
+  host-browser:
+    name: Host browser and remote integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Record browser and runtime
+        run: |
+          node --version
+          google-chrome --version
+      - name: Check verification JavaScript syntax
+        run: node --check scripts/verify.js && node --check scripts/verify-launcher.js && node --check scripts/verify-recovery.js && node --check scripts/verify-security.js
+      - name: Build host daemon
+        run: go build -o pitv-daemon ./daemon
+      - name: Input and text integration
+        run: CHROME=google-chrome scripts/verify.sh
+      - name: Browser recovery integration
+        run: CHROME=google-chrome scripts/verify-recovery.sh
+      - name: Security integration
+        run: CHROME=google-chrome scripts/verify-security.sh

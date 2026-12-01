@@ -55,6 +55,22 @@ func TestParseWSInputRejectsMalformedAndUnknownFields(t *testing.T) {
 	}
 }
 
+func FuzzParseWSInput(f *testing.F) {
+	for _, seed := range []string{
+		`{"type":"cmd","seq":1,"action":"UP"}`,
+		`{"type":"cmd","seq":1,"action":"LAUNCH","text":"youtube"}`,
+		`{"type":"cmd","action":"UP","url":"https://example.com"}`,
+		`{"type":"cmd","action":} trailing`,
+		`null`,
+	} {
+		f.Add([]byte(seed))
+	}
+	f.Add([]byte{'{', '"', 'x', '"', ':', '"', 0xff, '"', '}'})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _ = parseWSInput(data)
+	})
+}
+
 func TestExecActionRejectsInvalidPayloads(t *testing.T) {
 	for _, tc := range []struct{ action, text, code string }{
 		{"BOGUS", "", "action_rejected"},

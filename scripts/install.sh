@@ -2,7 +2,9 @@
 # PiTV installer — turns a stock Raspberry Pi OS (64-bit) into the kiosk
 # appliance. Idempotent: safe to re-run. Run with sudo ON THE PI.
 #
-#   sudo bash scripts/install.sh
+# Build on a development host and copy the binary into the repository first:
+# GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o pitv-daemon ./daemon
+# sudo bash scripts/install.sh
 #
 # Proven on real hardware: Raspberry Pi OS *with desktop*, Debian Trixie, arm64,
 # on a Pi 4. Works on Lite too (the display-manager disable below is a no-op
@@ -13,13 +15,22 @@ set -euo pipefail
 if [ "$(id -u)" -ne 0 ]; then echo "run with sudo"; exit 1; fi
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PITV_USER=pitv
-GO_VER=1.22.6
+DAEMON_BIN="$REPO/pitv-daemon"
 
 log(){ printf '\n\033[1;36m== %s\033[0m\n' "$*"; }
 
 # ---- sanity -------------------------------------------------------------
 ARCH="$(dpkg --print-architecture || true)"
-[ "$ARCH" = "arm64" ] || echo "WARN: expected arm64, got '$ARCH' — continuing anyway"
+if [ "$ARCH" != "arm64" ]; then
+  echo "unsupported architecture '$ARCH'; PiTV installs require ARM64" >&2
+  exit 1
+fi
+if [ ! -x "$DAEMON_BIN" ]; then
+  echo "missing prebuilt ARM64 daemon at $DAEMON_BIN" >&2
+  echo "build it on a development host with: GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o pitv-daemon ./daemon" >&2
+  exit 1
+fi
+bash "$REPO/scripts/check-arm64-elf.sh" "$DAEMON_BIN"
 
 # ---- packages -----------------------------------------------------------
 log "Installing packages (labwc, chromium, network, mdns, tools)"
@@ -43,24 +54,8 @@ fi
 for g in video render input audio tty netdev; do usermod -aG "$g" "$PITV_USER" 2>/dev/null || true; done
 HOME_PITV="$(getent passwd "$PITV_USER" | cut -d: -f6)"
 
-# ---- Go toolchain (build the daemon on-device) --------------------------
-ensure_go(){
-  if command -v go >/dev/null 2>&1; then
-    local v; v="$(go version | grep -oE 'go[0-9]+\.[0-9]+' | tr -d go)"
-    local maj="${v%%.*}" min="${v##*.}"
-    if [ "$maj" -gt 1 ] || { [ "$maj" -eq 1 ] && [ "$min" -ge 21 ]; }; then GO=go; return; fi
-  fi
-  if [ ! -x /usr/local/go/bin/go ]; then
-    log "Installing Go $GO_VER (arm64)"
-    curl -fsSL "https://go.dev/dl/go${GO_VER}.linux-arm64.tar.gz" -o /tmp/go.tgz
-    rm -rf /usr/local/go && tar -C /usr/local -xzf /tmp/go.tgz && rm -f /tmp/go.tgz
-  fi
-  GO=/usr/local/go/bin/go
-}
-ensure_go
-
-log "Building pitv-daemon"
-( cd "$REPO" && GOFLAGS=-buildvcs=false "$GO" build -o /usr/local/bin/pitv-daemon ./daemon )
+log "Installing prebuilt ARM64 pitv-daemon"
+install -m 0755 "$DAEMON_BIN" /usr/local/bin/pitv-daemon
 install -m 0755 "$REPO/scripts/pair.sh" /usr/local/bin/pitv-pair
 install -m 0755 "$REPO/scripts/pitv-cdp-nav" /usr/local/bin/pitv-cdp-nav
 mkdir -p /usr/share/pitv
