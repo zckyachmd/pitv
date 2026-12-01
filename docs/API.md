@@ -17,6 +17,7 @@ regardless of which listener you hit. The tables below mark each one.
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
+| `GET` | `/api/status` | loopback | Returns the versioned appliance-state snapshot from #57. Until domain adapters publish observations, domains remain `unknown` and overall readiness remains `awaiting_hardware`; this route is read-only and is not a hardware health claim. |
 | `POST` | `/api/launch?app=<id>` | loopback | Launch a catalog app on the TV using the same server-side policy as remote `LAUNCH`. `204` on success, `404` for unknown/unconfigured apps, `503` when the provider runtime is unavailable, or `502` when launch dispatch is unconfirmed. URLs and launch policy stay server-side. |
 | `GET` | `/ready` | any | `200` when Chromium/CDP is attached, `503` otherwise. |
 

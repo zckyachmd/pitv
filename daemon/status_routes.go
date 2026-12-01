@@ -1,0 +1,65 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"runtime"
+	"strings"
+
+	"pitv/inputproof/internal/state"
+)
+
+func newBootID() (string, error) {
+	data, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil {
+		if runtime.GOOS == "linux" {
+			return "", err
+		}
+		// shortcut: non-Linux development hosts use process-scoped IDs; keep them out of device acceptance.
+		var id [16]byte
+		if _, err := rand.Read(id[:]); err != nil {
+			return "", err
+		}
+		return hex.EncodeToString(id[:]), nil
+	}
+	return parseBootID(data)
+}
+
+func parseBootID(data []byte) (string, error) {
+	id := strings.TrimSpace(string(data))
+	if len(id) != 36 || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' {
+		return "", errors.New("invalid kernel boot id")
+	}
+	id = strings.ReplaceAll(id, "-", "")
+	if _, err := hex.DecodeString(id); err != nil {
+		return "", errors.New("invalid kernel boot id")
+	}
+	return id, nil
+}
+
+func registerStatusRoutes(mux *http.ServeMux, status *state.Store) {
+	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
+		if !isLoopback(r) {
+			http.Error(w, "loopback only", http.StatusForbidden)
+			return
+		}
+		if status == nil {
+			http.Error(w, "status unavailable", http.StatusServiceUnavailable)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(status.Snapshot())
+	})
+}

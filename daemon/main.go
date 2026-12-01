@@ -37,6 +37,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gorilla/websocket"
+	"pitv/inputproof/internal/state"
 )
 
 var (
@@ -987,8 +988,17 @@ func main() {
 
 	pairTTL = *pairTTLFlag
 	auth := NewAuth(*statePath)
+	bootID, err := newBootID()
+	if err != nil {
+		log.Fatalf("create boot id: %v", err)
+	}
+	status, err := state.NewStore(bootID, []state.Domain{state.Display})
+	if err != nil {
+		log.Fatalf("initialize appliance status: %v", err)
+	}
 
 	mux := http.NewServeMux()
+	registerStatusRoutes(mux, status)
 	mux.HandleFunc("/ws", serveWS(sup, auth, *allowUnauth))
 	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
 		if !requireAuthStore(w, auth) {
