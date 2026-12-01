@@ -18,7 +18,7 @@
     color-scheme: dark;
     --bg0:#0a0c10; --bg1:#101419;
     --tile:#12171e; --hair:#1d232c;
-    --ink:#f5f7fa; --ink-dim:#8b93a1; --ink-faint:#5a6472;
+    --ink:#f5f7fa; --ink-dim:#8b93a1; --ink-faint:#818c9b;
     --ring:#f5f7fa; --ok:#5fe3c6;
   }
   * { box-sizing:border-box; }
@@ -105,13 +105,13 @@
   .onboard.show { opacity:1; }
   .onboard[hidden] { display:none; }
   .onboard h2 { margin:0; font-size:42px; font-weight:600; letter-spacing:.01em; }
-  .onboard .lead { margin:0; color:var(--ink-dim); font-size:21px; max-width:660px; text-align:center; }
+  .onboard .lead { margin:0; color:var(--ink-dim); font-size:21px; line-height:1.4; max-width:660px; text-align:center; }
   .qrcard { background:#fff; border-radius:26px; padding:24px; line-height:0;
     box-shadow:0 26px 64px rgba(0,0,0,.62); }
   .qrcard img { width:300px; height:300px; display:block; image-rendering:pixelated; }
   .qrcard .fallback { display:none; font:16px/1.5 system-ui; color:#0a0c10;
     width:300px; word-break:break-all; }
-  .steps { display:flex; gap:38px; color:var(--ink-dim); font-size:18px; }
+  .steps { display:flex; gap:38px; color:var(--ink-dim); font-size:18px; line-height:1.4; }
   .steps b { display:inline-block; min-width:26px; height:26px; line-height:26px;
     text-align:center; border-radius:50%; background:#1c2531; color:var(--ink);
     font-weight:600; margin-right:8px; font-size:15px; }
