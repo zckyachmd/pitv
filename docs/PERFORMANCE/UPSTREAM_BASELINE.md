@@ -77,3 +77,9 @@ Repeat summary (each row is one separately collected interval):
 | 3 | 10.04 s | 12,088 KiB / 0.40% | 764,604 → 767,444 KiB | 213,756 → 210,916 KiB | +1 KiB / 0 / 0 | 43,816 m°C |
 
 Across these three short intervals, daemon PSS ranged from 12,088 to 12,248 KiB and observed CPU from 0.20% to 0.40% of one core. `MemAvailable` increased during each interval. These are shared-host point samples, not a representative idle distribution or a performance pass. All runs reported `vcgencmd get_throttled` = `0x0`; HDMI-A-1/A-2 stayed disconnected and no audio session, decoder or media stream was observed.
+
+## Reconnected HDMI kiosk sample — 2026-12-01
+
+One read-only `ssh z-server 'sh -s -- 10' < scripts/benchmark-inventory.sh` interval ran with the owner-requested PiTV kiosk and HDMI-A-1 connected. Pi 4B Rev 1.1, Debian 13 ARM64, kernel `6.18.60+rpt-rpi-v8`, Chromium `1:156.0.8078.114-1~deb13u1+rpt1`, labwc `0.20.2-1~bpo13+1`; release `06ba4597`. Over 10.29 seconds, MemAvailable was 475,624 → 477,100 KiB; system used 502,736 → 501,260 KiB. At the final snapshot, PSS was 11,784 KiB for the daemon (one process), 51,719 KiB for labwc (one), and 458,166 KiB across 11 observed Chromium processes; SwapPSS was zero for these processes. Daemon CPU was 0.58% of one core; swap-in, swap-out and OOM deltas were zero, major faults increased by one system-wide, temperature was 45,277 m°C and throttling `0x0`.
+
+This is one shared-host sample with uncontrolled background activity, not an untouched upstream baseline, repeated comparison, or acceptance result. PSS totals are scoped to observed processes and are not total system memory. Actual display rendering, audio, media, frame drops and input latency were not independently observed. Repeat controlled workloads and candidate comparisons remain required for #3 and #53.
