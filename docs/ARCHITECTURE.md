@@ -88,9 +88,10 @@ The HTTP/WS server, the CDP client, and the semantic-action layer.
 - Serves the web UI and the `/api/*` routes (see [API.md](API.md)).
 - `serveWS` runs the phone control channel: challenge/response auth, then a loop that
   verifies each signed command and calls `execAction`.
-- `controlActions` is the closed action enum. `appCatalog` maps app ids → launch
-  behavior. `appAllowlist` is the (separate) allowlist for the phone's `LAUNCH`
-  action.
+- `controlActions` is the closed action enum. Both `/api/launch` and phone
+  `LAUNCH` pass the app id to `Supervisor.launchApp`, which resolves `appCatalog`
+  and applies its URL, UA, codec, and input policy. URLs never cross the phone
+  protocol.
 
 ### `auth.go` — pairing & control auth
 Device pairing (QR → HMAC-proven enrollment), ECDSA challenge-response on connect,

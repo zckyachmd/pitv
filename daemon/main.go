@@ -436,23 +436,13 @@ var controlActions = map[string]bool{
 	"POINTER": true, "CLICK": true, "SCROLL": true,
 }
 
-// appAllowlist maps known app ids to server-side URLs. The controller sends only
-// the id; the URL never crosses the wire. (Security allowlist, not a manifest.)
-var appAllowlist = map[string]string{
-	"launcher": "http://127.0.0.1:8090/grid.html",
-	"jellyfin": "http://127.0.0.1:8090/grid.html", // stand-ins for the proof
-	"youtube":  "http://127.0.0.1:8090/grid.html",
-}
-
 // tvUA requests YouTube's 10-foot "TV" (leanback) interface — D-pad-native, so
 // no trackpad needed. It's ONE string; swap it if YouTube stops accepting it.
 // (This is the same UA-spoof trick VacuumTube uses, but we already own a CDP
 // session so no Electron wrapper is required.)
 const tvUA = "Mozilla/5.0 (PlayStation; PlayStation 4/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Safari/605.1.15"
 
-// appCatalog drives the TV-initiated launch endpoint (/api/launch). Unlike the
-// phone LAUNCH action, these entries can carry a per-app UA override so a tile
-// can request a TV-shaped UI. Prototype: only YouTube so far.
+// appCatalog is the server-side allowlist and launch policy for TV and remote.
 type appEntry struct {
 	URL   string
 	UA    string
@@ -546,17 +536,7 @@ func execAction(sup *Supervisor, action, text string) actionResult {
 		}
 		return actionResult{status: "unavailable", code: "runtime_unavailable"}
 	case "LAUNCH":
-		url, ok := appAllowlist[text]
-		if !ok {
-			return rejected("app_rejected")
-		}
-		if c := sup.cur.Load(); c != nil {
-			if err := c.navigate(url); err != nil {
-				return actionResult{status: "unknown", code: "dispatch_unconfirmed"}
-			}
-			return actionResult{status: "applied"}
-		}
-		return actionResult{status: "unavailable", code: "runtime_unavailable"}
+		return sup.launchApp(text)
 	case "POINTER":
 		dx, dy, ok := parseDelta(text)
 		if !ok {
@@ -1070,21 +1050,8 @@ func main() {
 		io.WriteString(w, "ready")
 	})
 	// /api/launch — TV-initiated app launch (loopback only; the kiosk grid page
-	// fetches it). The daemon applies any per-app UA override then navigates, so
-	// a tile can request a TV-shaped UI (e.g. youtube.com/tv). An optional ?ua=
-	// override exists for on-device UA testing; harmless because it's loopback.
-	mux.HandleFunc("/api/launch", func(w http.ResponseWriter, r *http.Request) {
-		if !isLoopback(r) {
-			http.Error(w, "loopback only", http.StatusForbidden)
-			return
-		}
-		q := r.URL.Query()
-		if sup.launchApp(q.Get("app"), q.Get("ua"), q.Get("h264") == "1") {
-			w.WriteHeader(http.StatusNoContent)
-		} else {
-			http.Error(w, "unknown app", http.StatusNotFound)
-		}
-	})
+	// fetches it). It shares the same registry and policy as remote LAUNCH.
+	mux.Handle("/api/launch", launchHandler(sup))
 	// /api/mediastats — loopback ground-truth readout for the codec experiment:
 	// the CDP Media domain's captured player properties (codec/decoder/hw-vs-sw)
 	// plus an independent getVideoPlaybackQuality snapshot.
@@ -1166,6 +1133,26 @@ func main() {
 	if serverErr != nil {
 		log.Fatal(serverErr)
 	}
+}
+
+func launchHandler(sup *Supervisor) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopback(r) {
+			http.Error(w, "loopback only", http.StatusForbidden)
+			return
+		}
+		result := sup.launchApp(r.URL.Query().Get("app"))
+		switch result.status {
+		case "applied":
+			w.WriteHeader(http.StatusNoContent)
+		case "rejected":
+			http.Error(w, result.code, http.StatusNotFound)
+		case "unavailable":
+			http.Error(w, result.code, http.StatusServiceUnavailable)
+		default:
+			http.Error(w, result.code, http.StatusBadGateway)
+		}
+	})
 }
 
 // portSuffix returns the ":port" part of a listen address (":8090" -> ":8090",

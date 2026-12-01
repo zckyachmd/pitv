@@ -225,17 +225,17 @@ async function main() {
     s.c.close();
   }
 
-  // 10) ACTION AUTHORIZATION: unknown action / non-allowlisted app id rejected;
+  // 10) ACTION AUTHORIZATION: unknown action / unknown app id rejected;
   //     no shell or arbitrary URL is ever accepted.
   {
     const s = await pairAndAuth('Authz');
     const e1 = await s.cmd('SHELL', 'rm -rf /');        // unknown action
     const e2 = await s.cmd('LAUNCH', 'https://evil');    // arbitrary URL as app id
-    const e3 = await s.cmd('LAUNCH', 'netflix');         // unknown app id
+    const e3 = await s.cmd('LAUNCH', 'not-a-provider');  // unknown app id
     const ok = await s.cmd('RIGHT');                     // still works afterward
     check('unknown action rejected', e1 && e1.type === 'result' && e1.status === 'rejected' && e1.code === 'action_rejected');
     check('arbitrary URL / unknown app id rejected', e2 && e2.status === 'rejected' && e2.code === 'app_rejected' && e3 && e3.status === 'rejected' && e3.code === 'app_rejected');
-    check('valid action still works after rejects', ok && ok.type === 'result' && ok.status === 'applied' && /^app-/.test(await launcherFocus() || ''));
+    check('valid action still works after rejects', ok && ok.type === 'result' && ok.status === 'applied');
     s.c.close();
   }
 

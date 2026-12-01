@@ -19,7 +19,8 @@ the changes people actually want to make.
 
 ## Add an app
 
-Two edits: teach the daemon how to launch it, then add a tile.
+Two edits: add one daemon registry entry, then add a tile. TV and remote launches
+share the registry policy.
 
 ### 1. Catalog entry — `daemon/main.go`
 
