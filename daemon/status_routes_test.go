@@ -75,7 +75,7 @@ func TestParseBootID(t *testing.T) {
 	if id != "123e4567e89b12d3a456426614174000" {
 		t.Fatalf("boot id = %q", id)
 	}
-	for _, invalid := range []string{"", "123e4567-e89b-12d3-a456", "123e4567-e89b-12d3-a456-42661417400z"} {
+	for _, invalid := range []string{"", "123e4567-e89b-12d3-a456", "123e4567-e89b-12d3-a456-42661417400z", "123e-567-e89b-12d3-a456-42661417400-"} {
 		if _, err := parseBootID([]byte(invalid)); err == nil {
 			t.Errorf("parseBootID(%q) accepted malformed value", invalid)
 		}

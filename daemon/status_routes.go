@@ -35,6 +35,9 @@ func parseBootID(data []byte) (string, error) {
 		return "", errors.New("invalid kernel boot id")
 	}
 	id = strings.ReplaceAll(id, "-", "")
+	if len(id) != 32 {
+		return "", errors.New("invalid kernel boot id")
+	}
 	if _, err := hex.DecodeString(id); err != nil {
 		return "", errors.New("invalid kernel boot id")
 	}
