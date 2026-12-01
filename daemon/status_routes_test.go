@@ -55,6 +55,20 @@ func TestDisplayAloneCannotMakeApplianceReady(t *testing.T) {
 	}
 }
 
+func TestSecurityFailureBlocksWithUnobservedHardware(t *testing.T) {
+	store, err := state.NewStore("boot-a", requiredStatusDomains)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = store.Apply(state.Event{BootID: "boot-a", Sequence: 1, Domain: state.Security, From: "unknown", To: "invalid", ReasonCode: "certificate_invalid", Readiness: state.Blocked})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Snapshot().Overall; got != state.Blocked {
+		t.Fatalf("security failure yielded %q", got)
+	}
+}
+
 func TestStatusRouteIsLoopbackGETOnly(t *testing.T) {
 	store, err := state.NewStore("boot-a", []state.Domain{state.Display})
 	if err != nil {
