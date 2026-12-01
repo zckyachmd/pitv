@@ -32,7 +32,7 @@ change without changing a code. The versioned diagnostic representation is:
     "lifecycle": {"state": "running"},
     "runtime": {"state": "ready"},
     "browser": {"state": "stopped", "reason_code": "inactive_on_home"},
-    "display": {"state": "usable", "reason_code": ""},
+    "display": {"state": "usable"},
     "audio": {"state": "unavailable", "reason_code": "output_not_available"}
   },
   "operation": null
@@ -63,8 +63,8 @@ Transition events carry `domain`, `from`, `to`, stable `reason_code`, an opaque
 `boot_id`, a per-boot monotonic `sequence`, and an optional operation correlation
 ID. Events may include monotonic elapsed time for measurements, but wall-clock
 time is not used to order events when the clock is invalid. A new boot resets
-the sequence, expires remote controller leases, releases held input, and begins with
-unobserved domains as `unknown` until re-checked. A stale event from an older
+the sequence, expires remote controller leases, releases held input, and begins
+with unobserved domains as `unknown` until re-checked. A stale event from an older
 runtime generation or operation cannot overwrite current state. Equal-sequence
 conflicts are rejected and surfaced as a diagnostic; they do not choose an
 arbitrary winner.
