@@ -50,3 +50,20 @@ Collector validation passed `sh -n scripts/benchmark-inventory.sh`, `shellcheck 
 
 ## Subsequent inventory correction
 PR #89 observed /usr/bin/chromium and an existing Chromium process on z-server after the original read-only snapshot above. Exact package compatibility and ownership remain unverified. PR #88 staged a PiTV ARM64 development artifact under /srv/pitv but did not activate a runtime. #90 now owns dependency reuse and isolated authorized workload setup. The initial inventory remains historical, not a current absence claim. Label new samples by exact revision and shared/dedicated profile; never relabel a current dev build as untouched upstream. Physical display/audio/latency acceptance remains pending.
+
+## Shared-host PiTV idle sample — 2026-12-01
+
+Test type: physical, read-only 10.04-second sample on the shared z-server after the PiTV daemon was staged under `/srv/pitv`. The host was idle from PiTV's perspective: the daemon was active, while Chromium/labwc were absent and both HDMI connectors were disconnected. This is not the untouched upstream baseline, a playback workload, or performance acceptance evidence. Active release: `/srv/pitv/releases/06ba4597`; local roadmap main at collection: `0f22c1c`.
+
+| Measure | Observed |
+|---|---|
+| Host | Raspberry Pi 4 Model B Rev 1.1; Debian 13 ARM64; kernel `6.18.60+rpt-rpi-v8` |
+| Sample interval / process context | 10.04 s; 131 visible host processes; 11 running systemd services; `pitv.service` not found because the shared-host daemon is manually run under `pitv-dev` |
+| PiTV daemon | PSS 12,248 KiB; SwapPSS 0 KiB; process CPU 0.20% of one core for the sample; major faults 0 |
+| System memory | `MemTotal` 978,360 KiB; `MemAvailable` 763,964 → 766,936 KiB; system used 214,396 → 211,424 KiB |
+| Swap / VM | SwapFree 1,570,584 → 1,570,592 KiB; swap-in +2 KiB; swap-out 0 KiB; OOM delta 0 |
+| Thermal / throttling | 42,842 m°C; `vcgencmd get_throttled` = `0x0` |
+| Display / audio | HDMI-A-1 and HDMI-A-2 disconnected; zero enumerated ALSA HDMI playback devices; kiosk audio session not observed |
+| Media | unavailable; loopback port 8090 was confirmed unoccupied before running the collector |
+
+Command: `ssh -o BatchMode=yes -o ConnectTimeout=8 z-server sh -s -- 10 < scripts/benchmark-inventory.sh`, after confirming port 8090 was free. The collector is read-only. One sample on a shared host cannot establish a budget, idle distribution, playback minimum, latency, or device-only memory use. No browser launch, media playback, display rendering, audio, phone control or workload occurred; #3 remains open.
