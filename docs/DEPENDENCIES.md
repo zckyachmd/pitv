@@ -2,7 +2,8 @@
 
 PiTV's daemon is built as a precompiled binary. Go and Node are development and
 CI tools; installing or running either compiler/runtime on the Pi is not part of
-the appliance contract.
+the appliance contract. The signed release artifact flow is owned by #35 and is
+not yet available; the current installer requires a prebuilt `pitv-daemon` file.
 
 ## Pinned development toolchains
 

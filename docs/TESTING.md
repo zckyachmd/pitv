@@ -26,6 +26,7 @@ go vet ./...
 golangci-lint run --timeout=5m --new-from-rev=origin/main
 scripts/verify-dependencies.sh
 GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-buildid=' -o /tmp/pitv-daemon ./daemon
+scripts/check-arm64-elf.sh /tmp/pitv-daemon
 ```
 
 The fuzz run exercises the bounded WebSocket protocol decoder. The ordinary Go
@@ -47,6 +48,10 @@ CHROME=google-chrome scripts/verify.sh
 CHROME=google-chrome scripts/verify-recovery.sh
 CHROME=google-chrome scripts/verify-security.sh
 ```
+
+The installer requires the prebuilt binary at the repository root before it
+starts package or system changes. The signed artifact download and distribution
+flow remains #35's work.
 
 ## Physical acceptance
 
