@@ -14,7 +14,7 @@ Date 2026-11-30. Static review of fork main, baseline revision returned by commi
 | F07 | daemon/supervisor.go:367-425 | nil CDP with live browser may stall recovery; explicit state machine. |
 | F08 | daemon/main.go:540-642 | Divergent launch maps; placeholder remote URLs and dispatch errors ignored. |
 | F09 | daemon/config.go:192-230, 236-288; main.go:669-679, 701-870 | /24 scan assumption; loopback access is not sole authorization; restrict trusted origins and discovery. |
-| F10 | SECURITY.md; daemon/tlscert.go; web/phone.html:193-196 | First-use warning acceptance; trusted TLS bootstrap/renewal. |
+| F10 | SECURITY.md; daemon/tlscert.go; web/phone.html:193-196; ADR 0001 | Prototype self-signed mode is not accepted onboarding; trusted bootstrap/renewal remains open under #58/#13. |
 | F11 | scripts/install.sh:25-63, 76-145, 166-195 | Implicit audio deps; unchecked toolchain download, broad groups, shell lifecycle, global config mutations. |
 | F12 | daemon/supervisor.go:244-265 | Wildcard CDP origin and basic password store need threat review; no sandbox disable. |
 | F13 | PI_VALIDATION.md | Upstream 2GB baseline, incomplete playback/DRM/physical input evidence. |

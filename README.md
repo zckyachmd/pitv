@@ -88,9 +88,11 @@ sudo reboot
 ```
 
 **3. Pair your phone.** On first boot — with no phone paired yet — the TV shows a
-**"Pair your phone"** QR automatically. Scan it with your phone's camera, accept the
-one-time certificate warning, and you're in. (Prefer to do it over SSH? Run
-`pitv-pair` to print a QR/URL in your terminal.)
+**"Pair your phone"** QR automatically. Do not accept or bypass a browser
+certificate warning. The prototype still uses a self-signed development
+certificate; the trusted private-CA and owner-certificate onboarding in
+[ADR 0001](docs/ADR/0001-local-tls-trust.md) is not implemented or qualified yet.
+Do not use this prototype flow with real credentials until that work is complete.
 
 **4. Point it at your media.** Open **Settings** on the launcher → it scans your LAN
 for Jellyfin, or type your server address. Save, and the Jellyfin tile opens your
@@ -141,7 +143,7 @@ Full detail: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 | `daemon/supervisor.go` | Chromium lifecycle owner: launch, health-check, recover (crash/hang/off-launcher), the Home invariant, per-app input profiles. |
 | `daemon/auth.go` | Device pairing, ECDSA challenge-response, per-message signing, rate limiting, revocation, the pairing-window state machine. |
 | `daemon/config.go` | Appliance config store (Jellyfin URL) + LAN discovery helpers. |
-| `daemon/tlscert.go` | Persisted self-signed cert (SANs = LAN IPs + `pitv.local`) for phone-browser WebCrypto. |
+| `daemon/tlscert.go` | Prototype self-signed certificate; not trusted product onboarding. |
 | `web/grid.html` | The launcher — SLATE 10-foot UI, app tiles, first-run pairing overlay, Jellyfin nudge. |
 | `web/settings.html` | Jellyfin setup wizard (LAN discovery, test, save). |
 | `web/phone.html` | The phone remote (D-pad, trackpad, mode toggle, pairing, add-a-device). |

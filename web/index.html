@@ -193,7 +193,7 @@ const $ = (id) => document.getElementById(id);
 // WebCrypto requires a secure context (HTTPS or localhost). Fail loudly if the
 // page was opened over plain http://<lan-ip> — the honest transport reality.
 if (!(window.crypto && window.crypto.subtle)) {
-  $('ctx').innerHTML = '<span class="warn">This page needs HTTPS. Open the https:// URL (accept the one-time certificate warning). WebCrypto is unavailable over plain http to a LAN address.</span>';
+  $('ctx').innerHTML = '<span class="warn">This page needs trusted HTTPS. Do not bypass a certificate warning or enter a pairing code until this device certificate has been verified. WebCrypto is unavailable over plain http to a LAN address.</span>';
 }
 
 // ---------- tiny IndexedDB (one credential record) ----------

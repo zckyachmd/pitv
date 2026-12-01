@@ -2,7 +2,7 @@
 
 Repository evidence snapshot, not a replacement for GitHub issues. GitHub issue state and current main are authoritative. Planning admission remains satisfied; do not require a historic PR review or a new planning PR.
 
-Implementation baseline inspected: main `8ba5d8c0085bd520865db1271128efe203f13a66` (2026-12-01).
+Implementation baseline inspected: main `2bdea557dceeb77c00c64deada772dcf2c8c9599` (2026-12-01).
 
 | Issue | Integration evidence | State / remaining |
 |---|---|---|
@@ -17,15 +17,16 @@ Implementation baseline inspected: main `8ba5d8c0085bd520865db1271128efe203f13a6
 | #53 | Current work: static runtime candidate screen in [RUNTIME_CANDIDATE_RESEARCH.md](PERFORMANCE/RUNTIME_CANDIDATE_RESEARCH.md) | Host research only. Physical comparative measurements are blocked by the absent PiTV/Chromium workload and disposable target fixture; no performance winner selected. |
 | #56 | [PR #82](https://github.com/zckyachmd/pitv/pull/82), merge `5784ec7`; platform matrix, Debian 13 Trixie ARM64 preflight and one-accepted/three-rejected fixtures | Partial: shared-host inventory and official image metadata recorded; clean-image install/upgrade, exact target package inventory, display/audio and dedicated profile remain NOT RUN. Issue stays open. |
 | #57 | [PR #83](https://github.com/zckyachmd/pitv/pull/83), merge `4ddde87`: state/readiness schema, stable codes and transition fixtures in `docs/ARCHITECTURE/STATE_MODEL.md` | Specification merged. No status API, UI, or CLI implementation currently consumes the shared schema; integration and executable transition checks remain open. |
-| #11 | [PR #85](https://github.com/zckyachmd/pitv/pull/85) extracts provider ID policy into `internal/providers`; launch regression contract retained across TV and remote callers | Bounded host extraction only. Benchmark comparison and remaining module boundaries/architecture checks remain; issue open. |
+| #11 | [PR #85](https://github.com/zckyachmd/pitv/pull/85), merged as `2bdea55`; provider policy extracted with TV/remote launch regression coverage | Host integration verified. Benchmark comparison and remaining module boundaries/architecture checks remain; issue open. |
+| #58 | [ADR 0001](ADR/0001-local-tls-trust.md) records verified local-CA bootstrap and owner-certificate mode; warning bypass is rejected | Host design only. iOS/Android setup, hostname/clock/expiry failures, rotation and recovery are NOT RUN; issue open. |
 
 Keep #4–#7 open until their remaining criteria are genuinely satisfied. Do not reimplement merged changes. Host test results are not physical acceptance. No release gate is accepted.
 
 ## Next execution sequence
-1. #53 static candidate research is merged; same-device comparisons remain blocked. #11 provider extraction is in review; #57 schema consumers remain open. Continue #56 only on a disposable supported Pi image; do not use z-server for installation/destructive tests.
+1. #53 static candidate research is merged; same-device comparisons remain blocked. #11 provider extraction from PR #85 is merged, while its benchmark and broader boundary checks remain open; #57 schema consumers remain open. Continue #56 only on a disposable supported Pi image; do not use z-server for installation/destructive tests.
 2. Resume #3 only when the approved upstream runtime, display, input client, controlled media and latency observation setup are available. Preserve existing services; do not install or stop components on z-server as part of baseline collection.
 3. #11 module boundaries; #12 protocol, #58/#65 TLS/identity, #14/#16/#17 security/input in dependency order. Integrated foundations #4–#7 can admit safe dependent host implementation if verified contract and risk assessment permit; no final physical acceptance waiver.
 4. #53 candidate evidence → #75 runtime ADR → #76 manager → #22 browser-independent launcher. #23 provider-only Chromium optimization, #24 memory policy and #77 native media evaluation/integration; coordinate work per execution plan. Do not build a second supervisor or replace Chromium wholesale.
 5. #44 verifies all 60 v0.1 issues including integrated but verification-pending foundations. #47 then #51 then #70. Optional #52 and #54 are not blockers.
 
-PR #84 merged after the execution baseline; the working branch was updated from `origin/main`. The local checkout and local `main` ref may still need a fast-forward. Existing pre-sync local work is preserved in `stash@{0}` and has not been reapplied; inspect before using it.
+PRs #84 and #85 merged after the earlier evidence snapshot; local `main` is now fast-forwarded to current `origin/main`. Existing pre-sync local work is preserved in `stash@{0}` and has not been reapplied; inspect before using it.
