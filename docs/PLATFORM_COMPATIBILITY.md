@@ -86,3 +86,6 @@ observations do not qualify the target image or a PiTV runtime installation.
 
 No clean image, package install, upgrade, or runtime qualification was run for
 this matrix. Those physical acceptance items remain open under #56/#34/#44.
+
+## Existing dependency reuse — early shared-host development (#90)
+The owner requests parallel runtime installation/testing on z-server while MVP implementation continues. The executable and process observed in PR #89 supersede the earlier absent Chromium snapshot; refresh package/provenance/version and capability evidence. Installed compatible dependencies are reused, not conflicts or PiTV-owned resources. Missing required packages may be proposed after read-only APT simulation; incompatible/unknown packages need an actionable decision, optional unavailable packages do not block core. Occupied ports, browser profiles and display seats are independent resource checks. See [shared-host development](OPERATIONS/SHARED_HOST_DEVELOPMENT.md). No production/clean-image acceptance claimed.
