@@ -6,12 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/gorilla/websocket"
+	"pitv/inputproof/internal/providers"
 )
 
 type launchCall struct {
@@ -75,12 +75,7 @@ func launchFixture(t *testing.T, failNavigate bool) (*cdp, func() []launchCall) 
 }
 
 func TestTVAndRemoteLaunchUseSameRegistryPolicy(t *testing.T) {
-	ids := make([]string, 0, len(appCatalog))
-	for id := range appCatalog {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	for _, id := range ids {
+	for _, id := range providers.IDs() {
 		t.Run(id, func(t *testing.T) {
 			config := &ConfigStore{data: Config{JellyfinURL: "http://media.example:8096"}}
 			tvCDP, tvCalls := launchFixture(t, false)

@@ -436,55 +436,6 @@ var controlActions = map[string]bool{
 	"POINTER": true, "CLICK": true, "SCROLL": true,
 }
 
-// tvUA requests YouTube's 10-foot "TV" (leanback) interface — D-pad-native, so
-// no trackpad needed. It's ONE string; swap it if YouTube stops accepting it.
-// (This is the same UA-spoof trick VacuumTube uses, but we already own a CDP
-// session so no Electron wrapper is required.)
-const tvUA = "Mozilla/5.0 (PlayStation; PlayStation 4/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Safari/605.1.15"
-
-// appCatalog is the server-side allowlist and launch policy for TV and remote.
-type appEntry struct {
-	URL   string
-	UA    string
-	H264  bool   // force H.264 (Pi 4 hardware-decodes H.264/HEVC but NOT VP9/AV1)
-	Input string // preferred phone input on launch: "dpad" (default) | "trackpad"
-}
-
-var appCatalog = map[string]appEntry{
-	// --- Tier 1: first-class, hardware H.264, D-pad-native -------------------
-	// YouTube: TV/leanback UI via PS4 UA + H.264 filter → the Pi's V4L2 hardware
-	// decoder engages (0 dropped frames vs ~50% on software VP9).
-	"youtube": {URL: "https://www.youtube.com/tv", UA: tvUA, H264: true, Input: "dpad"},
-	// Jellyfin: URL is filled at launch from the user's config (see launchApp).
-	// H264 filter on so the web client transcodes any VP9/AV1 to H.264 (the Pi
-	// hardware-decodes H.264/HEVC only); the user's x264 library direct-plays.
-	"jellyfin": {H264: true, Input: "dpad"},
-	// Plex: self-hosted media like Jellyfin. The web client finds the user's
-	// server through their plex.tv account (no URL config needed).
-	"plex": {URL: "https://app.plex.tv/desktop/", H264: true, Input: "dpad"},
-
-	// --- Spotify: audio (Widevine L3, no resolution cap); dense mouse-y UI ---
-	"spotify": {URL: "https://open.spotify.com", Input: "trackpad"},
-
-	// --- Tier 3: DRM browser (no Linux app, Widevine L3 ~480p). Default UA,
-	// no codec filter (encrypted streams negotiate their own codecs); phone
-	// defaults to trackpad since these UIs are mouse-driven. Max/Peacock are
-	// effectively hard-blocked on Linux but kept for completeness. -----------
-	"netflix": {URL: "https://www.netflix.com", Input: "trackpad"},
-	"prime":   {URL: "https://www.primevideo.com", Input: "trackpad"},
-	"disney":  {URL: "https://www.disneyplus.com", Input: "trackpad"},
-	"max":     {URL: "https://play.max.com", Input: "trackpad"},
-	"peacock": {URL: "https://www.peacocktv.com/watch/home", Input: "trackpad"},
-	"hulu":    {URL: "https://www.hulu.com", Input: "trackpad"},
-
-	// Codec experiment fixtures (same video: Big Buck Bunny, 1080p H.264 avail).
-	"yt-tv":      {URL: "https://www.youtube.com/tv#/watch?v=aqz-KE-bpKQ", UA: tvUA, H264: true},
-	"yt-desktop": {URL: "https://www.youtube.com/watch?v=aqz-KE-bpKQ", H264: true},
-	// GPU-wedge isolation fixtures.
-	"blank": {URL: "about:blank"},
-	"gpu":   {URL: "chrome://gpu"},
-}
-
 type actionResult struct {
 	status string
 	code   string
