@@ -8,7 +8,7 @@ Actual issue status on GitHub is authoritative. For each completed implementatio
 | R02 Web remote | #20 #60 #69 | #69 #44: actual Safari/Chrome, gestures/reconnect |
 | R03 Launcher/design | #21 #22 #53 #75 #76 #69 | #44: TV focus/offline and accessibility |
 | R04 TLS/auth | #4 #5 #13 #14 #15 #58 #59 #60 #65 | #4 host evidence below. #69 #44: trust, pairing, role, revoke, origin |
-| R05 Hybrid runtime/resource | #53 #75 #76 #23 #24 #63 #77 | #3 #44: decoder, memory/CPU, storage, soak |
+| R05 Hybrid runtime/resource | [#53 candidate research](PERFORMANCE/RUNTIME_CANDIDATE_RESEARCH.md), #75 #76 #23 #24 #63 #77 | #3 #44: decoder, memory/CPU, storage, soak |
 | R06 Providers | #8 #43 #75 #77 | #44: actual capability matrix |
 | R07 Audio/display | #25 #26 #67 | #44: audible sound, hotplug and mode recovery |
 | R08 Config | #6 #27 #28 #57 | #62 #44: write/concurrency, state, rollback |
