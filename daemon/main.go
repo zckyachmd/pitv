@@ -726,8 +726,8 @@ func registerAuthRoutes(mux *http.ServeMux, auth *Auth) {
 
 	// Render the CURRENT pairing token as a QR PNG (via the system `qrencode`,
 	// the same tool pitv-pair uses — no third-party code in the browser).
-	// LOOPBACK ONLY. 404 when pairing is closed or qrencode is unavailable, so
-	// the onboarding page falls back to showing the URL text.
+	// LOOPBACK ONLY. 404 when pairing is closed or qrencode is unavailable; the
+	// TV shows a non-secret error instead of rendering the enrollment URL.
 	mux.HandleFunc("/api/pair/qr.png", func(w http.ResponseWriter, r *http.Request) {
 		if !isLoopback(r) {
 			http.Error(w, "loopback only", 403)

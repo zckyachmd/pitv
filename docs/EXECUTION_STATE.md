@@ -2,7 +2,7 @@
 
 Repository evidence snapshot, not a replacement for GitHub issues. GitHub issue state and current main are authoritative. Planning admission remains satisfied; do not require a historic PR review or a new planning PR.
 
-Implementation baseline inspected: main `10ab46e6b69117099ab8696b35f5809aa1015274` (2026-12-01); current main after QR fix: `06ba4597f6fbb7a6369869e05e81bdd3634bf7a7`.
+Implementation baseline inspected: main `10ab46e6b69117099ab8696b35f5809aa1015274` (2026-12-01); subsequent integration is recorded in the issue rows below.
 
 | Issue | Integration evidence | State / remaining |
 |---|---|---|
