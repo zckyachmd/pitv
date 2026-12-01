@@ -9,7 +9,7 @@ Package versions not observed on a clean image remain unknown.
 | Profile | Evidence | Status |
 |---|---|---|
 | PiTV target | Raspberry Pi 4B, 1GB, ARM64; Raspberry Pi OS Lite 64-bit, Debian 13 Trixie | Candidate target; clean-image install and runtime qualification not run |
-| Existing `z-server` | Pi 4B Rev 1.1; Debian 13.8 Trixie, `ID=debian`, ARM64; kernel `6.18.60+rpt-rpi-v8`; root ext4 | Read-only shared-host inventory only; not an install fixture and must retain its services |
+| Existing `z-server` | Pi 4B Rev 1.1; Debian 13.8 Trixie, `ID=debian`, ARM64; kernel `6.18.60+rpt-rpi-v8`; root ext4 | Shared-host inventory plus owner-authorized prefix-only PiTV artifact staging at `/srv/pitv`; not a clean-image/system installer fixture and must retain its services |
 
 The official Raspberry Pi OS downloads page lists the 64-bit Lite image dated
 2026-11-30, based on Debian 13 Trixie with kernel 6.18, compatible with Pi 4B.
@@ -34,11 +34,17 @@ must be refreshed from the official page before preparing a test card.
 | Servo / WPE WebKit | Research candidates only | Not installed; no support or performance claim |
 | Storage | Required | Shared host root is ext4; device type, clean image free-space requirement after PiTV install, and write endurance unknown |
 
-The `z-server` package inventory found `raspi-firmware 1:1.20260915-1`,
+The earlier `z-server` package inventory found `raspi-firmware 1:1.20260915-1`,
 `linux-image-rpi-v8 1:6.18.60-1+rpt1`, and `systemd 257.13-1~deb13u1`.
 Chromium, labwc, PipeWire, WirePlumber, NetworkManager, and the queried
-Wayland/media packages were not installed there. These observations do not
-qualify the target image.
+Wayland/media packages were not installed there. On 2026-12-01 a pre-install
+read-only check observed an existing Chromium process; it was left untouched.
+The ARM64 PiTV daemon and web assets from main `8f0ce553c70661c540e3b9f28fccf885053c5a1c`
+were staged under `/srv/pitv/releases/8f0ce553`, with `/srv/pitv/current` as a
+review symlink. The daemon hash matched the build artifact and its help command
+exited successfully. No PiTV service, browser or installer was started, and no
+packages, boot, network, hostname or service settings were changed. These
+observations do not qualify the target image or a PiTV runtime installation.
 
 ## Compatibility and upgrades
 
