@@ -1,7 +1,9 @@
 package state
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -22,6 +24,22 @@ func TestInitialSnapshotDoesNotInferHardwareReadiness(t *testing.T) {
 	}
 	if got := snapshot.Domains[Display]; got.State != "unknown" || got.ReasonCode != "unobserved" {
 		t.Fatalf("display snapshot = %#v", got)
+	}
+}
+
+func TestSnapshotJSONUsesVersionedStableCodes(t *testing.T) {
+	encoded, err := json.Marshal(newTestStore(t).Snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsonText := string(encoded)
+	for _, field := range []string{`"schema_version":1`, `"overall":"awaiting_hardware"`, `"runtime_target"`, `"state":"unknown"`, `"reason_code":"unobserved"`} {
+		if !strings.Contains(jsonText, field) {
+			t.Errorf("snapshot JSON %s lacks %s", jsonText, field)
+		}
+	}
+	if strings.Contains(jsonText, `"readiness"`) {
+		t.Fatalf("internal aggregation data leaked into JSON: %s", jsonText)
 	}
 }
 
