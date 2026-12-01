@@ -79,6 +79,7 @@ func TestStatusRouteRejectsUntrustedBrowserOrigins(t *testing.T) {
 	}{
 		{"127.0.0.1:28190", "http://127.0.0.1:28190", http.StatusOK},
 		{"127.0.0.1:28190", "https://provider.example", http.StatusForbidden},
+		{"127.0.0.1:28190", "https://127.0.0.1:28190", http.StatusForbidden},
 		{"attacker.example:28190", "", http.StatusForbidden},
 		{"127.0.0.1:28190", "null", http.StatusForbidden},
 	} {
