@@ -89,6 +89,9 @@ func (c *cdp) callContext(ctx context.Context, method string, params interface{}
 	}
 	select {
 	case res := <-ch:
+		if len(res) > 0 && res[0] == 0 {
+			return nil, fmt.Errorf("CDP %s returned a protocol error", method)
+		}
 		return res, nil
 	case <-c.done:
 		return nil, fmt.Errorf("CDP closed during %s", method)

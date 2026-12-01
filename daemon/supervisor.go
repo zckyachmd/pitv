@@ -30,6 +30,8 @@ const (
 	browserRetryCooldown  = 30 * time.Second
 )
 
+var errInputRuntimeUnavailable = errors.New("input runtime unavailable")
+
 // Supervisor owns Chromium lifecycle and restores the launcher when possible.
 type Supervisor struct {
 	ctx       context.Context
@@ -214,42 +216,47 @@ func (s *Supervisor) resetCursor() {
 	s.curMu.Unlock()
 }
 
-func (s *Supervisor) pointerMove(dx, dy float64) {
+func (s *Supervisor) pointerMove(dx, dy float64) error {
 	c := s.cur.Load()
 	if c == nil {
-		return
+		return errInputRuntimeUnavailable
 	}
 	s.ensureViewport(c)
 	s.curMu.Lock()
+	oldX, oldY := s.curX, s.curY
 	s.curX = clampf(s.curX+dx, 0, s.vpW)
 	s.curY = clampf(s.curY+dy, 0, s.vpH)
 	x, y := s.curX, s.curY
+	err := c.mouseMove(x, y)
+	if err != nil {
+		s.curX, s.curY = oldX, oldY
+	}
 	s.curMu.Unlock()
-	c.mouseMove(x, y)
+	return err
 }
 
-func (s *Supervisor) pointerClick() {
+func (s *Supervisor) pointerClick() error {
 	c := s.cur.Load()
 	if c == nil {
-		return
+		return errInputRuntimeUnavailable
 	}
 	s.ensureViewport(c)
 	s.curMu.Lock()
 	x, y := s.curX, s.curY
 	s.curMu.Unlock()
-	c.mouseClick(x, y)
+	return c.mouseClick(x, y)
 }
 
-func (s *Supervisor) pointerScroll(dx, dy float64) {
+func (s *Supervisor) pointerScroll(dx, dy float64) error {
 	c := s.cur.Load()
 	if c == nil {
-		return
+		return errInputRuntimeUnavailable
 	}
 	s.ensureViewport(c)
 	s.curMu.Lock()
 	x, y := s.curX, s.curY
 	s.curMu.Unlock()
-	c.mouseWheel(x, y, dx, dy)
+	return c.mouseWheel(x, y, dx, dy)
 }
 
 func (s *Supervisor) chromeArgs() []string {

@@ -272,11 +272,16 @@ function connect() {
     }
     if (m.type === 'authok') { $('dot').classList.add('on'); $('whoami').textContent = m.name || cred.name; return; }
     if (m.type === 'state') { $('focus').textContent = m.focus || '—'; return; }
+    if (m.type === 'result') {
+      const labels = { accepted: 'Queued', applied: 'Backend confirmed', rejected: 'Rejected', unavailable: 'Unavailable', unknown: 'Outcome unknown' };
+      $('ctx').textContent = `${m.action || 'Control'}: ${labels[m.status] || 'Invalid response'}`;
+      return;
+    }
     // The daemon pushes the active app's preferred input profile on launch/home
     // so the remote auto-switches: D-pad for TV-native apps, trackpad for the
     // mouse-driven DRM apps (Netflix/Prime). The manual toggle still overrides.
     if (m.type === 'input') { setMode(m.value === 'trackpad'); return; }
-    if (m.type === 'error') { if (m.code === 'auth_failed') $('ctx').innerHTML = '<span class="warn">Auth rejected — device may have been revoked. Re-pair.</span>'; return; }
+    if (m.type === 'error') { if (m.code === 'auth_failed') $('ctx').textContent = 'Auth rejected — device may have been revoked. Re-pair.'; return; }
   };
 }
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }

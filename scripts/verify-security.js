@@ -97,13 +97,20 @@ async function pairAndAuth(name = 'TestPhone') {
   const sig = await sign(kp, `auth|${challenge.sid}|${challenge.challenge}`);
   c.send({ type: 'auth', device: deviceId, sig });
   const authok = await c.next();
-  if (authok && authok.type === 'authok') await c.next(); // drain initial state
+  if (authok && authok.type === 'authok') {
+    for (let i = 0; i < 3; i++) {
+      const initial = await c.next();
+      if (!initial || initial.type === 'state') break;
+    }
+  }
   let seq = 0;
   async function cmd(action, text = '') {
     seq++;
     const s = await sign(kp, `cmd|${challenge.sid}|${seq}|${action}|${text}`);
     c.send({ type: 'cmd', seq, action, text, sig: s });
-    return c.next();
+    const result = await c.next();
+    if (result && result.type === 'result' && (result.status === 'applied' || (result.status === 'accepted' && action !== 'POINTER' && action !== 'SCROLL'))) await c.next();
+    return result;
   }
   return { c, deviceId, kp, sid: challenge.sid, authok, cmd, nextSeq: () => ++seq,
     signCmd: (seqN, action, text = '') => sign(kp, `cmd|${challenge.sid}|${seqN}|${action}|${text}`) };
@@ -115,7 +122,7 @@ async function main() {
     const s = await pairAndAuth('Pixel-A');
     check('paired+authed device controls', s.authok && s.authok.type === 'authok');
     const st = await s.cmd('RIGHT');
-    check('authed control moves focus', st && st.type === 'state' && /^app-/.test(await launcherFocus() || ''));
+    check('authed control moves focus', st && st.type === 'result' && st.status === 'applied' && /^app-/.test(await launcherFocus() || ''));
     s.c.close();
   }
 
@@ -186,12 +193,13 @@ async function main() {
     c.close();
   }
 
-  // 7) MALFORMED message is rejected safely (connection closed, daemon survives).
+  // 7) MALFORMED message is rejected safely; daemon survives on the same connection.
   {
     const s = await pairAndAuth('Malformed');
     s.c.sendRaw('{ this is not json ');
-    const closed = await s.c.waitClose(3000);
-    check('malformed message rejected safely', closed);
+    const result = await s.c.next();
+    check('malformed message rejected safely', result && result.type === 'result' && result.status === 'rejected' && result.code === 'invalid_payload');
+    s.c.close();
   }
 
   // 8) OVERSIZED message is rejected safely (2 KB read limit).
@@ -206,17 +214,14 @@ async function main() {
   // 9) REPLAY of a signed command is ignored; later seq still works.
   {
     const s = await pairAndAuth('Replay');
+    const first = await s.cmd('RIGHT');
     const sig1 = await s.signCmd(1, 'RIGHT', '');
-    s.c.send({ type: 'cmd', seq: 1, action: 'RIGHT', text: '', sig: sig1 });
-    const first = await s.c.next();                                  // executes
     s.c.send({ type: 'cmd', seq: 1, action: 'RIGHT', text: '', sig: sig1 }); // replay
-    const replayEcho = await s.c.next(1200);                          // should be nothing
-    const sig2 = await s.signCmd(2, 'LEFT', '');
-    s.c.send({ type: 'cmd', seq: 2, action: 'LEFT', text: '', sig: sig2 });
-    const third = await s.c.next();                                  // executes
+    const replayEcho = await s.c.next(1200);
+    const third = await s.cmd('LEFT');
     check('replayed command ignored, fresh seq works',
-      first && first.type === 'state' && replayEcho === null && third && third.type === 'state',
-      `first=${first && first.type} replayEcho=${replayEcho} third=${third && third.type}`);
+      first && first.type === 'result' && first.status === 'applied' && replayEcho && replayEcho.status === 'rejected' && replayEcho.code === 'sequence_rejected' && third && third.type === 'result' && third.status === 'applied',
+      `first=${first && first.status} replay=${replayEcho && replayEcho.code} third=${third && third.status}`);
     s.c.close();
   }
 
@@ -228,9 +233,9 @@ async function main() {
     const e2 = await s.cmd('LAUNCH', 'https://evil');    // arbitrary URL as app id
     const e3 = await s.cmd('LAUNCH', 'netflix');         // unknown app id
     const ok = await s.cmd('RIGHT');                     // still works afterward
-    check('unknown action rejected', e1 && e1.type === 'error' && e1.code === 'action_rejected');
-    check('arbitrary URL / unknown app id rejected', e2 && e2.type === 'error' && e3 && e3.type === 'error');
-    check('valid action still works after rejects', ok && ok.type === 'state' && /^app-/.test(await launcherFocus() || ''));
+    check('unknown action rejected', e1 && e1.type === 'result' && e1.status === 'rejected' && e1.code === 'action_rejected');
+    check('arbitrary URL / unknown app id rejected', e2 && e2.status === 'rejected' && e2.code === 'app_rejected' && e3 && e3.status === 'rejected' && e3.code === 'app_rejected');
+    check('valid action still works after rejects', ok && ok.type === 'result' && ok.status === 'applied' && /^app-/.test(await launcherFocus() || ''));
     s.c.close();
   }
 
