@@ -85,7 +85,7 @@ func TestApplyIsIdempotentAndRejectsConflictingSequence(t *testing.T) {
 	if err := s.Apply(event); !errors.Is(err, ErrConflict) {
 		t.Fatalf("conflicting sequence error = %v", err)
 	}
-	if got := s.Snapshot(); got.Overall != Blocked || got.Domains[Lifecycle].State != "running" {
+	if got := s.Snapshot(); got.Overall != Blocked || got.Domains[Lifecycle].State != "running" || got.Domains[Lifecycle].ReasonCode != "event_conflict" {
 		t.Fatalf("conflict changed accepted state or improved readiness: %#v", got)
 	}
 }
@@ -114,7 +114,7 @@ func TestApplyRejectsStaleBootAndRuntimeGeneration(t *testing.T) {
 	if err := s.Apply(staleBrowser); !errors.Is(err, ErrStale) {
 		t.Fatalf("stale browser generation error = %v", err)
 	}
-	if got := s.Snapshot(); got.Domains[Runtime].State != "ready" || got.Overall != AwaitingHardware {
+	if got := s.Snapshot(); got.Domains[Runtime].State != "ready" || got.Domains[Browser].ReasonCode != "stale_event" || got.Overall != AwaitingHardware {
 		t.Fatalf("stale event changed state: %#v", got)
 	}
 }

@@ -121,7 +121,12 @@ func (s *Store) Apply(event Event) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if event.BootID != s.bootID || event.Sequence < s.sequence {
+	if event.BootID != s.bootID {
+		s.recordReason(event.Domain, "stale_boot_event")
+		return ErrStale
+	}
+	if event.Sequence < s.sequence {
+		s.recordReason(event.Domain, "stale_event")
 		return ErrStale
 	}
 	if event.Sequence == s.sequence {
@@ -129,20 +134,25 @@ func (s *Store) Apply(event Event) error {
 			return nil
 		}
 		s.conflict = true
+		s.recordReason(event.Domain, "event_conflict")
 		return ErrConflict
 	}
 	if event.OperationID != "" && s.operation != nil && event.OperationID != s.operation.ID && !startsOperation(event) {
+		s.recordReason(event.Domain, "stale_operation")
 		return ErrStale
 	}
 	if event.OperationID != "" && s.operation == nil && !startsOperation(event) {
+		s.recordReason(event.Domain, "stale_operation")
 		return ErrStale
 	}
 	if isGenerationScoped(event.Domain) && event.Generation < s.generation {
+		s.recordReason(event.Domain, "stale_event")
 		return ErrStale
 	}
 	current := s.domains[event.Domain]
 	if current.State != event.From {
 		s.conflict = true
+		s.recordReason(event.Domain, "event_conflict")
 		return ErrConflict
 	}
 	if isGenerationScoped(event.Domain) && event.Generation > s.generation {
@@ -162,6 +172,12 @@ func (s *Store) Apply(event Event) error {
 	accepted := event
 	s.last = &accepted
 	return nil
+}
+
+func (s *Store) recordReason(domain Domain, reason Code) {
+	status := s.domains[domain]
+	status.ReasonCode = reason
+	s.domains[domain] = status
 }
 
 func (s *Store) Snapshot() Snapshot {
