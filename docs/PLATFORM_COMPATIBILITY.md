@@ -26,7 +26,7 @@ must be refreshed from the official page before preparing a test card.
 | Kernel / KMS | Required for TV display | Official image metadata says kernel 6.18; shared host runs `6.18.60+rpt-rpi-v8`; active KMS mode and connector behavior unknown |
 | systemd | Required | Shared host `257.13-1~deb13u1`; target image version unknown |
 | Default Home/settings/pairing/recovery | Required, browser-independent | Toolkit and package selection pending #53/#75/#22; no package/version pinned |
-| Chromium | Optional provider runtime, on demand | Not installed on shared host; target version and profile migration compatibility unknown |
+| Chromium | Optional provider runtime, on demand | Shared host has `/usr/bin/chromium` and an existing process was observed; package version, PiTV ownership and target profile compatibility are unknown. PiTV left it untouched. |
 | labwc / Wayland | Optional pending launcher selection | Not installed on shared host; target version unknown |
 | PipeWire / WirePlumber | Optional pending audio design | Not installed on shared host; target versions and actual audio capability unknown |
 | NetworkManager | Host-profile dependent | Not installed on shared host; shared networking must not be replaced |
@@ -35,11 +35,13 @@ must be refreshed from the official page before preparing a test card.
 | Storage | Required | Shared host root is ext4; device type, clean image free-space requirement after PiTV install, and write endurance unknown |
 
 The earlier `z-server` package inventory found `raspi-firmware 1:1.20260915-1`,
-`linux-image-rpi-v8 1:6.18.60-1+rpt1`, and `systemd 257.13-1~deb13u1`.
-Chromium, labwc, PipeWire, WirePlumber, NetworkManager, and the queried
-Wayland/media packages were not installed there. On 2026-12-01 a pre-install
-read-only check observed an existing Chromium process; it was left untouched.
-The ARM64 PiTV daemon and web assets from main `8f0ce553c70661c540e3b9f28fccf885053c5a1c`
+`linux-image-rpi-v8 1:6.18.60-1+rpt1`, and `systemd 257.13-1~deb13u1`; it recorded
+labwc, PipeWire, WirePlumber, NetworkManager, and the queried Wayland/media
+packages as absent. A later pre-install read-only check on 2026-12-01 found
+`/usr/bin/chromium` and an existing Chromium process. The exact package version
+and whether the process belongs to a PiTV install are unknown; it was left
+untouched. On 2026-12-01, the ARM64 PiTV daemon and web assets from main
+`8f0ce553c70661c540e3b9f28fccf885053c5a1c`
 were staged under `/srv/pitv/releases/8f0ce553`, with `/srv/pitv/current` as a
 review symlink. The daemon hash matched the build artifact and its help command
 exited successfully. No PiTV service, browser or installer was started, and no
