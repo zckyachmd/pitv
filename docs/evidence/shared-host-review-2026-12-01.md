@@ -33,3 +33,12 @@ The owner reviews directly on the attached display; the SSH forwarding command a
 ## Not verified
 
 Actual provider route/playback, daemon-managed browser lifecycle, `/ready` success, phone pairing/control, TLS onboarding, QR scan with a phone, stop/reap, rollback, repeated deployment, physical audio, controlled workload, playback, latency, and dedicated/clean-image installation remain open. HDMI connector, kiosk process and PNG endpoint are confirmed but the display image was not captured independently. Chromium emitted D-Bus/Vulkan warnings and labwc lacked optional Xwayland; no compatibility/performance conclusion follows. Do not close #3, #56, #90, or any release gate from this evidence.
+
+## Follow-up after PR #93 — 2026-12-01
+
+- Main is now `06ba4597f6fbb7a6369869e05e81bdd3634bf7a7`. `/srv/pitv/current` selects `/srv/pitv/releases/06ba4597`; `/srv/pitv/previous` selects the former active `/srv/pitv/releases/10ab46e6`. The daemon binary and isolated profile were retained; only the versioned web asset changed.
+- PR #93 replaced the QR error fallback that exposed the enrollment URL with a non-secret service message, and removed the unnecessary URL query string from the QR image request. Two GitHub Actions jobs passed. Local `go build -o /private/tmp/pitv-daemon-qr ./daemon` and `git diff --check` passed.
+- The versioned `/grid.html` returned HTTP 200 and contained the new error state after the daemon was restarted with its prior HTTP/TLS addresses, certificate, key, state file and config path. The existing HTTPS listener remains bound to the host LAN interface; phone TLS trust/onboarding remains unverified and this is not a remote-control acceptance claim.
+- Pairing was inactive with enrolled devices present, so `/api/pair/qr.png` correctly returned 404 during the latest check. The previous active-session check returned a PNG after installing `qrencode`; no current QR token was opened or displayed for this refresh, and no phone scan was attempted.
+- The latest DRM check reported `HDMI-A-1` disconnected, with no `labwc` or Chromium kiosk process present. The kiosk cannot currently be visually reviewed until the display is reconnected. The daemon remains on its loopback Home route and the earlier profile remains untouched. No unrelated host service was changed.
+- Latest observed `MemAvailable` was 770,412 KiB of 978,360 KiB and `SwapFree` was 1,568,392 KiB. This is an uncontrolled shared-host sample, not a benchmark.
