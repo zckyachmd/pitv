@@ -82,3 +82,6 @@ execution environment (`Operation not permitted`). Earlier inventory remains
 the only physical evidence. No packages, services, boot settings, or files on
 z-server were changed. Therefore no candidate performance winner is reported;
 #53 and #75 remain open pending same-device evidence.
+
+## Updated deployment prerequisite
+PR #89 corrected the host inventory: Chromium executable/process observed, version/compatibility/ownership unknown. #90 permits parallel isolated shared-host development deployment and read-only compatibility discovery, without waiting for final #34. Use compatible existing Chromium; do not replace or terminate another instance. Candidate installations require scoped authorization and resource checks. Shared-host results are labeled separately from dedicated qualification. All actual comparative performance and provider claims remain pending until measured.
