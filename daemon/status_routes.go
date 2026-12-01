@@ -15,6 +15,12 @@ import (
 	"pitv/inputproof/internal/state"
 )
 
+// Conservative until #57 defines and verifies per-profile capabilities.
+var requiredStatusDomains = []state.Domain{
+	state.Lifecycle, state.Display, state.Remote, state.Security,
+	state.Config, state.Resources, state.Runtime, state.RuntimeTarget,
+}
+
 func newBootID() (string, error) {
 	data, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
 	if err != nil {

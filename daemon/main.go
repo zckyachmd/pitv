@@ -992,7 +992,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("create boot id: %v", err)
 	}
-	status, err := state.NewStore(bootID, []state.Domain{state.Display})
+	status, err := state.NewStore(bootID, requiredStatusDomains)
 	if err != nil {
 		log.Fatalf("initialize appliance status: %v", err)
 	}

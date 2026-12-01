@@ -41,6 +41,20 @@ func TestStatusRouteReportsUnknownUntilObserved(t *testing.T) {
 	}
 }
 
+func TestDisplayAloneCannotMakeApplianceReady(t *testing.T) {
+	store, err := state.NewStore("boot-a", requiredStatusDomains)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = store.Apply(state.Event{BootID: "boot-a", Sequence: 1, Domain: state.Display, From: "unknown", To: "usable", ReasonCode: "observed", Readiness: state.Ready})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Snapshot().Overall; got != state.AwaitingHardware {
+		t.Fatalf("display alone yielded %q", got)
+	}
+}
+
 func TestStatusRouteIsLoopbackGETOnly(t *testing.T) {
 	store, err := state.NewStore("boot-a", []state.Domain{state.Display})
 	if err != nil {

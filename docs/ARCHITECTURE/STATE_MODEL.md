@@ -2,6 +2,12 @@
 
 Status: the #57 contract and deterministic state kernel are implemented. `internal/state` validates domain codes, readiness, operation IDs, boot/sequence ordering, and runtime generations. The loopback-only `GET /api/status` publishes the versioned snapshot. Until runtime/domain owners are connected, it truthfully reports unobserved domains as `unknown`; TV/phone UI, CLI, adapter-backed fixtures and hardware evidence remain open.
 
+The status route initializes a conservative required set: lifecycle, display,
+remote, security, configuration, resources, runtime and runtime target. Display
+alone cannot make the appliance ready. This is not an accepted per-profile
+capability policy; #57 must define optional-domain degradation and verify all
+owner adapters before readiness can be used for operational decisions.
+
 Independent domains, no single enum representing all combinations:
 
 | Domain | States (illustrative) | Owner |
