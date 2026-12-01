@@ -1,6 +1,6 @@
 # Appliance state and readiness contract
 
-Status: #57 specification candidate; transition fixtures and stable report codes are defined here for review. These are contracts, not claims that the API/UI/CLI implementation exists. #11 and the owning implementation issues wire them to runtime components.
+Status: the #57 contract and deterministic state kernel are implemented. `internal/state` validates domain codes, readiness, operation IDs, boot/sequence ordering, and runtime generations. No runtime owner, status API, UI, or CLI currently publishes this model; those integrations and hardware-backed fixtures remain open.
 
 Independent domains, no single enum representing all combinations:
 
@@ -22,7 +22,8 @@ Each transition records reason code, timestamp/monotonic elapsed where appropria
 ## Shared status contract
 
 TV UI, remote API and CLI expose the same stable machine codes. Human wording may
-change without changing a code. The versioned diagnostic representation is:
+change without changing a code. `internal/state.Snapshot` serializes the
+versioned diagnostic representation; transport and consumers are not yet wired:
 
 ```json
 {
@@ -40,7 +41,7 @@ change without changing a code. The versioned diagnostic representation is:
 ```
 
 This shape is the target for `status` / `doctor --json` and UI/API status
-consumers; it is not yet implemented. `overall` uses exactly `ready`,
+consumers. The current `overall` aggregator uses exactly `ready`,
 `degraded`, `blocked`, or `awaiting_hardware`. Domain keys and state/reason
 codes use lowercase `snake_case`; unknown observations use the literal `unknown`
 and must not be inferred from process presence, mocks, or missing telemetry.
@@ -95,7 +96,11 @@ scenarios, not simulated or physical test results.
 | Conflicting runtime completion | generation 8 starts; generation 9 becomes active; late generation 8 failure arrives | runtime remains generation 9 state; record a stale-event reason | Older operation cannot stop or overwrite the active runtime |
 | Equal-order conflict | same domain and sequence has incompatible `to` states | retain last accepted state and emit `event_conflict`; readiness cannot improve | No arbitrary last-writer-wins behavior |
 
-Test event ordering, duplicates, shutdown, unknown capability and races; verify state read-back in TV, web and CLI. No hardware-ready inference from mocks.
+The state kernel tests event ordering, duplicates, stale boot/generation,
+conflicts, unknown capabilities and readiness precedence. The nine operational
+fixtures still need to run through their owning lifecycle/runtime adapters, and
+status read-back in TV, web and CLI is not yet implemented. No hardware-ready
+inference from mocks.
 
 ## Runtime state domain (v3)
 Represent desired/active runtime identity (local Home, native media, web provider), generation, stopped/starting/ready/recovering/failed, owner and readiness reason. Browser stopped while local Home is active is healthy, not degraded. Switch invalidates stale input and operations; release held keys before ownership change. Provider failure returns to independent Home; do not reset unrelated state domains. #76 implements transition and recovery.
