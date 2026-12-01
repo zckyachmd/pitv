@@ -53,6 +53,8 @@ jobs:
         run: GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-buildid=' -o "$RUNNER_TEMP/pitv-daemon-arm64" ./daemon
       - name: Verify installer binary architecture
         run: scripts/check-arm64-elf.sh "$RUNNER_TEMP/pitv-daemon-arm64"
+      - name: Verify platform preflight fixtures
+        run: scripts/verify-platform.sh
 
   host-browser:
     name: Host browser and remote integration

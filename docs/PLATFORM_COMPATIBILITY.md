@@ -1,0 +1,80 @@
+# Platform compatibility matrix
+
+Issue [#56](https://github.com/zckyachmd/pitv/issues/56). This is the current
+compatibility target and inventory, not a claim that a clean install passed.
+Package versions not observed on a clean image remain unknown.
+
+## Profiles
+
+| Profile | Evidence | Status |
+|---|---|---|
+| PiTV target | Raspberry Pi 4B, 1GB, ARM64; Raspberry Pi OS Lite 64-bit, Debian 13 Trixie | Candidate target; clean-image install and runtime qualification not run |
+| Existing `z-server` | Pi 4B Rev 1.1; Debian 13.8 Trixie, `ID=debian`, ARM64; kernel `6.18.60+rpt-rpi-v8`; root ext4 | Read-only shared-host inventory only; not an install fixture and must retain its services |
+
+The official Raspberry Pi OS downloads page lists the 64-bit Lite image dated
+2026-11-30, based on Debian 13 Trixie with kernel 6.18, compatible with Pi 4B.
+Its image SHA256 is
+`a1237f5d966949f753d3aa645f3470beeabe7a392e647e6479b50aae33ed809d`; the listed
+storage requirement is 2,960 MB. This hash identifies that published image and
+must be refreshed from the official page before preparing a test card.
+
+## Runtime and package matrix
+
+| Component | Classification | Recorded version / state |
+|---|---|---|
+| Linux userspace | Required | ARM64, Debian 13 Trixie base; target image qualification pending |
+| Kernel / KMS | Required for TV display | Official image metadata says kernel 6.18; shared host runs `6.18.60+rpt-rpi-v8`; active KMS mode and connector behavior unknown |
+| systemd | Required | Shared host `257.13-1~deb13u1`; target image version unknown |
+| Default Home/settings/pairing/recovery | Required, browser-independent | Toolkit and package selection pending #53/#75/#22; no package/version pinned |
+| Chromium | Optional provider runtime, on demand | Not installed on shared host; target version and profile migration compatibility unknown |
+| labwc / Wayland | Optional pending launcher selection | Not installed on shared host; target version unknown |
+| PipeWire / WirePlumber | Optional pending audio design | Not installed on shared host; target versions and actual audio capability unknown |
+| NetworkManager | Host-profile dependent | Not installed on shared host; shared networking must not be replaced |
+| Native media player | Optional only after #77 evidence | Not installed/qualified; supported codecs and decoder path unknown |
+| Servo / WPE WebKit | Research candidates only | Not installed; no support or performance claim |
+| Storage | Required | Shared host root is ext4; device type, clean image free-space requirement after PiTV install, and write endurance unknown |
+
+The `z-server` package inventory found `raspi-firmware 1:1.20260915-1`,
+`linux-image-rpi-v8 1:6.18.60-1+rpt1`, and `systemd 257.13-1~deb13u1`.
+Chromium, labwc, PipeWire, WirePlumber, NetworkManager, and the queried
+Wayland/media packages were not installed there. These observations do not
+qualify the target image.
+
+## Compatibility and upgrades
+
+- The install preflight accepts only ARM64 with a Debian 13 Trixie userspace.
+  That identifies the compatible OS base; it does not prove Raspberry Pi
+  hardware, image provenance, display, audio, network, or runtime support.
+- 32-bit ARM, x86, other Debian releases, and other distributions are currently
+  unsupported by the installer. Other OS/runtime combinations remain unknown,
+  not implicitly compatible.
+- Package point updates require regression checks on the supported image before
+  release. Do not pin unobserved package versions or use `rpi-update` as a normal
+  upgrade path.
+- For a major Raspberry Pi OS change, prepare a new image and test migration;
+  do not perform an in-place major-version upgrade. Keep the previous image
+  available for rollback.
+- The existing installer still provisions its current labwc/Chromium/network
+  stack. Hybrid package selection must be reconciled in #34 after #53/#75/#76/#22
+  choose the launcher/runtime; this table does not qualify that installer flow.
+
+## Reproducible qualification plan
+
+1. Use a spare/disposable Pi 4B 1GB and storage device. Verify the current
+   official Lite image checksum before writing; do not reuse the shared host as
+   the test fixture.
+2. Record the image release, hash, `os-release`, kernel, firmware and complete
+   relevant package versions before installation. Record display mode, audio
+   endpoint, storage, temperature, power and network.
+3. Build the daemon on the development host, verify its ARM64 ELF, and run the
+   installer only on that disposable image. Capture preflight output and package
+   changes. Exercise default Home, provider start/stop, browser profile
+   preservation, recovery, display, audio and network against the selected
+   runtime contract.
+4. Test an in-place package update within the same Trixie release and a clean
+   image replacement/migration from the prior supported image. Verify rollback
+   by booting the retained prior image. Record each expected/actual result and
+   whether the evidence is simulated or physical.
+
+No clean image, package install, upgrade, or runtime qualification was run for
+this matrix. Those physical acceptance items remain open under #56/#34/#44.
