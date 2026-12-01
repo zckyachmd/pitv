@@ -2,11 +2,11 @@
 
 Repository evidence snapshot, not a replacement for GitHub issues. GitHub issue state and current main are authoritative. Planning admission remains satisfied; do not require a historic PR review or a new planning PR.
 
-Implementation baseline inspected: main `5784ec7bf455cc0f845b92e4f7961c16ac2de639` (2026-12-01).
+Implementation baseline inspected: main `4ddde875f4feeac66e802f4719b50aa73860be89` (2026-12-01).
 
 | Issue | Integration evidence | State / remaining |
 |---|---|---|
-| #3 | `scripts/benchmark-inventory.sh`, physical sample recorded in [UPSTREAM_BASELINE.md](PERFORMANCE/UPSTREAM_BASELINE.md) | Partial: z-server reached and read-only inventory captured. No PiTV/Chromium runtime or measured workload; playback, input latency, display/audio, repeated runs and profile qualification remain NOT RUN. |
+| #3 | `scripts/benchmark-inventory.sh`, physical sample recorded in [UPSTREAM_BASELINE.md](PERFORMANCE/UPSTREAM_BASELINE.md) | Reopened after GitHub closure conflicted with evidence. Partial: z-server inventory only; workloads, playback, display/audio, latency, repeats and profile qualification remain NOT RUN. |
 | #4 | PR #71, commit 81f7ca3c; current integrated `go test`, race, vet, ARM64 build and 11/11 headless input checks | Host integration verified. OS-managed autofill, Pi/mobile qualification and physical display remain pending. |
 | #5 | PR #74, commit 1625bd21; current integrated Go and race suite | Host persistence/fault tests verified. Real power interruption and recovery-marker failure remain pending. |
 | #6 | PR #73, commit 0c1ff835; current integrated Go and race suite | Host Jellyfin config persistence verified. Power interruption and broader #27 engine remain pending. |
@@ -16,14 +16,15 @@ Implementation baseline inspected: main `5784ec7bf455cc0f845b92e4f7961c16ac2de63
 | #10 | [PR #81](https://github.com/zckyachmd/pitv/pull/81), merge `960b98a`; pinned CI, toolchains, dependency/license checks, ARM64 installer preflight and host browser suites | Closed after both GitHub Actions jobs passed. Host fixtures only; physical hardware remains separate under #3/#44. |
 | #56 | [PR #82](https://github.com/zckyachmd/pitv/pull/82), merge `5784ec7`; platform matrix, Debian 13 Trixie ARM64 preflight and one-accepted/three-rejected fixtures | Partial: shared-host inventory and official image metadata recorded; clean-image install/upgrade, exact target package inventory, display/audio and dedicated profile remain NOT RUN. Issue stays open. |
 | #57 | [PR #83](https://github.com/zckyachmd/pitv/pull/83): state/readiness schema, stable codes and transition fixtures in `docs/ARCHITECTURE/STATE_MODEL.md` | Specification candidate; no status API, UI, or CLI implementation currently consumes the shared schema. Keep issue open through integration verification. |
+| #11 | [PR pending] Extracted provider ID policy into `internal/providers`; launch regression contract retained across TV and remote callers | Bounded host extraction only. Benchmark comparison and remaining module boundaries/architecture checks remain; issue open. |
 
 Keep #4–#7 open until their remaining criteria are genuinely satisfied. Do not reimplement merged changes. Host test results are not physical acceptance. No release gate is accepted.
 
 ## Next execution sequence
-1. Review and integrate #57 state contract. Continue #56 only when a disposable supported Pi image is available; do not use z-server for installation or destructive tests.
+1. Continue #56 only when a disposable supported Pi image is available; do not use z-server for installation or destructive tests. #57 schema is merged; consumer integration remains open.
 2. Resume #3 only when the approved upstream runtime, display, input client, controlled media and latency observation setup are available. Preserve existing services; do not install or stop components on z-server as part of baseline collection.
 3. #11 module boundaries; #12 protocol, #58/#65 TLS/identity, #14/#16/#17 security/input in dependency order. Integrated foundations #4–#7 can admit safe dependent host implementation if verified contract and risk assessment permit; no final physical acceptance waiver.
 4. #53 candidate evidence → #75 runtime ADR → #76 manager → #22 browser-independent launcher. #23 provider-only Chromium optimization, #24 memory policy and #77 native media evaluation/integration; coordinate work per execution plan. Do not build a second supervisor or replace Chromium wholesale.
 5. #44 verifies all 60 v0.1 issues including integrated but verification-pending foundations. #47 then #51 then #70. Optional #52 and #54 are not blockers.
 
-The local checkout and local `main` ref were fast-forwarded to `origin/main` after PR #82. Existing pre-sync local work is preserved in `stash@{0}` and has not been reapplied; inspect before using it.
+The local checkout and local `main` ref were fast-forwarded to `origin/main` after PR #83. Existing pre-sync local work is preserved in `stash@{0}` and has not been reapplied; inspect before using it.

@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"pitv/inputproof/internal/providers"
 )
 
 const (
@@ -133,7 +135,7 @@ func (s *Supervisor) applyUA(c *cdp, ua string) {
 
 // launchApp resolves an app id and applies its catalog policy for every caller.
 func (s *Supervisor) launchApp(id string) actionResult {
-	app, ok := appCatalog[id]
+	app, ok := providers.Lookup(id)
 	if !ok {
 		return rejected("app_rejected")
 	}
