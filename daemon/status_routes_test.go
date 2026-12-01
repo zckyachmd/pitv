@@ -20,6 +20,7 @@ func TestStatusRouteReportsUnknownUntilObserved(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodGet, "/api/status", nil)
 	r.RemoteAddr = "127.0.0.1:54321"
+	r.Host = "127.0.0.1:28190"
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
 
@@ -58,12 +59,39 @@ func TestStatusRouteIsLoopbackGETOnly(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := httptest.NewRequest(tc.method, "/api/status", nil)
 			r.RemoteAddr = tc.remote
+			r.Host = "127.0.0.1:28190"
 			w := httptest.NewRecorder()
 			mux.ServeHTTP(w, r)
 			if w.Code != tc.want {
 				t.Fatalf("status = %d, want %d", w.Code, tc.want)
 			}
 		})
+	}
+}
+
+func TestStatusRouteRejectsUntrustedBrowserOrigins(t *testing.T) {
+	store, _ := state.NewStore("boot-a", []state.Domain{state.Display})
+	mux := http.NewServeMux()
+	registerStatusRoutes(mux, store)
+	for _, tc := range []struct {
+		host, origin string
+		want         int
+	}{
+		{"127.0.0.1:28190", "http://127.0.0.1:28190", http.StatusOK},
+		{"127.0.0.1:28190", "https://provider.example", http.StatusForbidden},
+		{"attacker.example:28190", "", http.StatusForbidden},
+		{"127.0.0.1:28190", "null", http.StatusForbidden},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+		r.RemoteAddr, r.Host = "127.0.0.1:1234", tc.host
+		if tc.origin != "" {
+			r.Header.Set("Origin", tc.origin)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Errorf("host %q origin %q: got %d want %d", tc.host, tc.origin, w.Code, tc.want)
+		}
 	}
 }
 

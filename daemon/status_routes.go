@@ -5,7 +5,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"runtime"
 	"strings"
@@ -53,7 +55,7 @@ func registerStatusRoutes(mux *http.ServeMux, status *state.Store) {
 			http.Error(w, "method", http.StatusMethodNotAllowed)
 			return
 		}
-		if !isLoopback(r) {
+		if !isLoopback(r) || !statusLocalHost(r.Host) || !statusOriginAllowed(r) {
 			http.Error(w, "loopback only", http.StatusForbidden)
 			return
 		}
@@ -65,4 +67,23 @@ func registerStatusRoutes(mux *http.ServeMux, status *state.Store) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(status.Snapshot())
 	})
+}
+
+func statusLocalHost(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = hostport
+	}
+	host = strings.Trim(host, "[]")
+	ip := net.ParseIP(host)
+	return strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())
+}
+
+func statusOriginAllowed(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host == r.Host && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == ""
 }
