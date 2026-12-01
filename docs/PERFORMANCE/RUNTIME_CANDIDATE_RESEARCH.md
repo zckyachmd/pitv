@@ -1,0 +1,84 @@
+# Hybrid runtime candidate research
+
+Issue [#53](https://github.com/zckyachmd/pitv/issues/53). Static upstream
+research captured 2026-12-01. This is a feasibility screen, not a performance
+comparison or engine selection. No candidate was installed or benchmarked on
+the shared Pi.
+
+## Candidate screen
+
+| Candidate | Evidence found | PiTV fit and remaining unknowns |
+|---|---|---|
+| Chromium | Existing provider integration and browser supervisor are the only current web-provider path in this repository. | Keep as the compatible web-provider runtime and start it on demand. Current z-server inventory has no Chromium install or PiTV workload, so no baseline values or provider playback were measured. |
+| Small native Wayland Home | A separate native local UI can satisfy browser-independent Home, but no toolkit has been selected or built for this project. | Required route for Home/settings/pairing/recovery. Compare launch-to-interactive, idle/peak PSS, input/focus behavior, maintenance, Go integration, accessibility, and package footprint on the supported image before choosing. A hand-written Wayland UI avoids framework selection but moves focus, text, accessibility, and recovery work into PiTV. |
+| Slint | Upstream supports embedded Linux/Wayland and Arm Cortex-A53 class devices. Its licensing offers GPLv3, royalty-free, or commercial terms; the royalty-free terms exclude embedded systems. | Performance and Pi 4 build are unmeasured. Royalty-free is not available for an appliance UI; GPLv3 or commercial licensing would need to fit distribution while preserving PiTV's MIT notices. No license route is selected. |
+| WPE WebKit / WPEPlatform | Stable 2.54 API provides Wayland, DRM/KMS, and headless integration; upstream lists 2.54.3 as stable on 2026-12-01. It lists Debian packages and a legacy Raspberry Pi 4 / Mesa-v3d / Wayland configuration; that hardware table is explicitly for pre-2.54 deployments. Upstream says EME requires an appropriately licensed DRM CDM. | Promising isolated web-runtime candidate, not a browser-independent native Home. Test target Trixie package availability, ARM64 build, Pi 4 Mesa path, process/profile isolation, provider compatibility, and permitted DRM setup. A WPE feature/API does not establish any provider or DRM support. No footprint or decode values measured. |
+| Servo / servoshell | Upstream targets 64-bit Linux and publishes Linux AArch64 builds. Its October 2026 notes describe Linux ARM64 build customization for Raspberry Pi 5. The documented `servoshell` is a winit/egui demo browser; embedding APIs remain a work in progress. | Pi 4 support, 1GB resource use, provider compatibility, authentication persistence, media decode, and EME/DRM are unverified. Pi 5 ARM64 work is not evidence for Pi 4. Do not use as a provider fallback until each required capability is demonstrated. Rust is not evidence of lower memory or CPU use. |
+| mpv / libmpv | Upstream documents configurable hardware-decoding backends and warns that enabling generic hardware decode can cause problems. mpv defaults to GPLv2+; an LGPLv2.1+ build excludes some features. | Candidate for authorized local/Jellyfin direct-play under #77. Actual Pi 4 decoder path, output/audio support, codec coverage, IPC/privilege boundary, and licensing of the built dependency set need validation. Never place media credentials in argv, URLs, or logs. No playback was run. |
+
+Source evidence: [WPE platform and embedding](https://wpewebkit.org/about/faq.html),
+[WPE supported hardware](https://wpewebkit.org/about/supported-hardware.html),
+[WPE 2.54.3 release](https://wpewebkit.org/release/wpewebkit-2.54.3.html),
+[Servo platform and embedding status](https://doc.servo.org/),
+[Servo August 2026 development notes](https://servo.org/blog/2026/10/09/august-in-servo/),
+[Slint embedded support](https://slint.dev/embedded),
+[Slint license FAQ](https://slint.dev/faqs), and the
+[mpv manual](https://mpv.io/manual/stable/) and
+[upstream license policy](https://github.com/mpv-player/mpv/blob/master/Copyright).
+
+## Interim routing recommendation
+
+- Keep Go as the orchestration owner and keep one active foreground runtime.
+- Make Home/settings/pairing/recovery independent of a running Chromium process;
+  do not count WPE as native Home merely because it can render embedded pages.
+- Retain Chromium for compatible providers, with its profile preserved and the
+  process stopped on Home/native playback as defined by the v3 runtime contract.
+- Treat WPE and Servo as experimental provider candidates. Reject a provider or
+  DRM path when support is not demonstrated; do not bypass DRM, sandbox, or TLS.
+- Keep native playback optional until #77 proves decoder, audio, resource,
+  control, and security requirements on the target Pi. A tested secure web route
+  remains the fallback where supported.
+- Do not choose Slint until an acceptable embedded license route is confirmed.
+
+This selects routing principles only. It does not choose a launcher toolkit,
+web-engine replacement, media backend, or provider/DRM support matrix. Those
+choices require evidence and the #75 ADR.
+
+## Comparative measurement plan
+
+Once a disposable Pi 4B 1GB and the supported image are available, measure each
+buildable candidate on the same board, OS image, display mode, power state, and
+workload. Use [BENCHMARK_PROTOCOL.md](BENCHMARK_PROTOCOL.md) and the runtime
+suite in [RUNTIME_ROUTING.md](../ARCHITECTURE/RUNTIME_ROUTING.md):
+
+1. Record exact image/hash, kernel, packages/build flags, display, storage,
+   client, power/thermal state, commit, and any unsupported DRM/decode state.
+2. Measure cold start to interactive and return-to-Home; idle and active
+   PSS/SwapPSS, MemAvailable time series, CPU, swap/page faults, and thermal
+   behavior; measure peak memory during Home↔provider/media transitions.
+3. Run 720p/1080p controlled local streams and separately authorized provider
+   tests. Record active decoder evidence, frame-drop deltas, audible output,
+   input-to-visible latency, profile persistence, crash recovery, and owned
+   process cleanup.
+4. Use at least three repetitions and 200 discrete inputs per latency scenario;
+   report p50/p95/p99/max, sample count and observer cost. Keep warm/cold runs
+   separate. Do not compare RSS sums as whole-system memory.
+5. Run no candidate that lacks an ARM64 build or violates DRM, sandbox, TLS,
+   provider terms, licensing, or maintainability requirements. Record the
+   blocked reason and the evidence needed to reconsider it.
+
+## Evidence and blockers
+
+| Claim/criterion | Evidence type | Result |
+|---|---|---|
+| Upstream API, platform, license and release review | Static research | Completed for the sources linked above; it does not prove a target build works. |
+| Target ARM64 package/build and launcher readiness | Build/host test | NOT RUN; no isolated Pi OS Lite/Trixie ARM64 build fixture is available in this session. |
+| Chromium baseline on PiTV workload | Physical | BLOCKED; existing shared-host inventory reports PiTV and Chromium absent. Do not install or alter shared-host services to create a baseline. |
+| WPE / Servo / native UI / mpv resource and media comparison | Physical | BLOCKED; requires a disposable qualified Pi 4B 1GB, display/audio setup, controlled media, and a working PiTV baseline. |
+| Provider auth/profile/DRM compatibility | Provider-specific physical/integration | NOT RUN; no provider or DRM support is asserted. |
+
+The latest read-only SSH refresh attempt in this session was denied by the
+execution environment (`Operation not permitted`). Earlier inventory remains
+the only physical evidence. No packages, services, boot settings, or files on
+z-server were changed. Therefore no candidate performance winner is reported;
+#53 and #75 remain open pending same-device evidence.
