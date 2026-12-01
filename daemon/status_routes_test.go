@@ -96,6 +96,20 @@ func TestStatusRouteRejectsUntrustedBrowserOrigins(t *testing.T) {
 	}
 }
 
+func TestStatusRouteRejectsCrossSiteFetchWithoutOrigin(t *testing.T) {
+	store, _ := state.NewStore("boot-a", []state.Domain{state.Display})
+	mux := http.NewServeMux()
+	registerStatusRoutes(mux, store)
+	r := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	r.RemoteAddr, r.Host = "127.0.0.1:1234", "127.0.0.1:28190"
+	r.Header.Set("Sec-Fetch-Site", "cross-site")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("cross-site request returned %d", w.Code)
+	}
+}
+
 func TestParseBootID(t *testing.T) {
 	id, err := parseBootID([]byte("123e4567-e89b-12d3-a456-426614174000\n"))
 	if err != nil {

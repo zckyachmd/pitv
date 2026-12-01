@@ -80,6 +80,9 @@ func statusLocalHost(hostport string) bool {
 }
 
 func statusOriginAllowed(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		return false
+	}
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		return true
