@@ -64,24 +64,73 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      # Keep the check name and trigger stable. Only skip expensive steps for a proven docs-only PR.
+      - name: Check if browser integration is needed
+        id: browser-scope
+        continue-on-error: true
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+
+          base = os.environ.get("BASE_SHA", "")
+          head = os.environ.get("HEAD_SHA", "")
+          docs_only = False
+
+          if all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in (base, head)):
+              try:
+                  # Compare from the merge base, with both sides of any move
+                  # visible as paths. NUL separators preserve unusual filenames.
+                  result = subprocess.run(
+                      ["git", "diff", "--no-ext-diff", "--no-textconv", "--no-renames",
+                       "--name-only", "-z", f"{base}...{head}", "--"],
+                      capture_output=True, check=True, timeout=20,
+                  ).stdout
+                  paths = result[:-1].split(b"\0") if result.endswith(b"\0") else []
+                  root_docs = {b"README.md", b"CONTRIBUTING.md"}
+                  docs_only = bool(paths) and all(
+                      path in root_docs or (path.startswith(b"docs/") and path.endswith(b".md"))
+                      for path in paths
+                  )
+              except (OSError, subprocess.SubprocessError):
+                  print("Could not inspect the PR diff; running browser integration.")
+
+          if docs_only:
+              print("Markdown documentation only; skipping browser setup and integration.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"docs_only={str(docs_only).lower()}", file=output)
+          PY
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.browser-scope.outputs.docs_only != 'true'
         with:
           go-version-file: .go-version
           cache-dependency-path: go.sum
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.browser-scope.outputs.docs_only != 'true'
         with:
           node-version-file: .nvmrc
       - name: Record browser and runtime
+        if: steps.browser-scope.outputs.docs_only != 'true'
         run: |
           node --version
           google-chrome --version
       - name: Check verification JavaScript syntax
+        if: steps.browser-scope.outputs.docs_only != 'true'
         run: node --check scripts/verify.js && node --check scripts/verify-launcher.js && node --check scripts/verify-recovery.js && node --check scripts/verify-security.js
       - name: Build host daemon
+        if: steps.browser-scope.outputs.docs_only != 'true'
         run: go build -o pitv-daemon ./daemon
       - name: Input and text integration
+        if: steps.browser-scope.outputs.docs_only != 'true'
         run: CHROME=google-chrome scripts/verify.sh
       - name: Browser recovery integration
+        if: steps.browser-scope.outputs.docs_only != 'true'
         run: CHROME=google-chrome scripts/verify-recovery.sh
       - name: Security integration
+        if: steps.browser-scope.outputs.docs_only != 'true'
         run: CHROME=google-chrome scripts/verify-security.sh
